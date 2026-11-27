@@ -28,7 +28,7 @@ export interface Chapter {
   startOffset: number;
   endOffset: number;
   charCount: number;
-  confidence: "high" | "medium" | "low" | "manual";
+  confidence: "high" | "medium" | "low" | "manual" | "model";
   abnormal: "" | "TOO_SHORT" | "TOO_LONG";
   updatedAt: string;
 }
@@ -51,6 +51,110 @@ export interface SearchResult {
     matchStart: number;
     matchEnd: number;
   }[];
+}
+export interface ModelSettings {
+  baseUrl: string;
+  model: string;
+  inputPrice: number;
+  outputPrice: number;
+  hasKey: boolean;
+  updatedAt: string | null;
+}
+export interface AnalysisEstimate {
+  chapters: number;
+  inputTokens: number;
+  outputTokens: number;
+  cost: number;
+  model: string;
+  charCount: number;
+}
+export interface AnalysisTask {
+  id: string;
+  bookId: string;
+  status:
+    | "running"
+    | "completed"
+    | "partial_failed"
+    | "cancelled"
+    | "interrupted"
+    | "budget_stopped";
+  model: string;
+  promptVersion: string;
+  budget: number | null;
+  estimate: number;
+  totalChapters: number;
+  doneChapters: number;
+  failedChapters: number;
+  inputTokens: number;
+  outputTokens: number;
+  cost: number;
+  error: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface AnalysisChapterRow {
+  id: string;
+  taskId: string;
+  chapterId: string;
+  position: number;
+  title: string;
+  status: "pending" | "done" | "failed";
+  attempts: number;
+  cached: boolean;
+  error: string;
+  inputTokens: number;
+  outputTokens: number;
+  elapsedMs: number;
+  hasResult: boolean;
+}
+export interface Evidence {
+  start: number;
+  end: number;
+}
+export interface ClaimItem {
+  content?: string;
+  name?: string;
+  note?: string;
+  claimType?: "fact" | "inference" | "evaluation";
+  quote?: string | null;
+  evidence?: Evidence;
+  unsupported?: boolean;
+}
+export interface ChapterAnalysisResult {
+  summary: string;
+  function: string;
+  viewpoint: string;
+  events: ClaimItem[];
+  characters: ClaimItem[];
+  conflict: (ClaimItem & { content: string }) | null;
+  emotion: {
+    from: string;
+    to: string;
+    trigger?: string;
+    quote?: string | null;
+    evidence?: Evidence;
+    unsupported?: boolean;
+  };
+  hook: {
+    content: string;
+    strength: number;
+    quote?: string | null;
+    evidence?: Evidence;
+    unsupported?: boolean;
+  } | null;
+}
+export interface ChapterAnalysis {
+  chapterId: string;
+  taskId: string;
+  promptVersion: string;
+  result: ChapterAnalysisResult;
+  updatedAt: string;
+}
+export interface SplitSuggestion {
+  proposals: { title: string; start: number }[];
+  inputTokens: number;
+  outputTokens: number;
+  cost: number;
 }
 
 export class ApiError extends Error {

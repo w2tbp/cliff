@@ -28,6 +28,10 @@ public class PrivateStorage {
         return originalsDirectory;
     }
 
+    public Path modelKeyPath() {
+        return originalsDirectory.resolve("model.key");
+    }
+
     private void createPrivateDirectory(Path path) throws IOException {
         Files.createDirectories(path);
         if (Files.getFileAttributeView(path, PosixFileAttributeView.class) != null) {

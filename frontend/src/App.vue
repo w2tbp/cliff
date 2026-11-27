@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { ApiError, refreshCsrf, request, type Account, type Book } from "./api";
 import BookWorkspace from "./BookWorkspace.vue";
+import ModelSettings from "./ModelSettings.vue";
 
 const account = ref<Account | null>(null);
 let authEpoch = 0;
@@ -20,6 +21,7 @@ const title = ref("");
 const author = ref("");
 const selected = ref<Book | null>(null);
 const createDialog = ref<HTMLDialogElement>();
+const modelSettings = ref<InstanceType<typeof ModelSettings>>();
 const statusLabels: Record<Book["status"], string> = {
   empty: "待导入原文",
   imported: "待切章",
@@ -223,6 +225,12 @@ onMounted(initialize);
         <span class="private-label">私有工作空间</span
         ><template v-if="account"
           ><span class="username">{{ account.username }}</span
+          ><button
+            class="text-button"
+            :disabled="busy"
+            @click="modelSettings?.open()"
+          >
+            模型设置</button
           ><button class="text-button" :disabled="busy" @click="logout">
             退出登录
           </button></template
@@ -364,9 +372,10 @@ onMounted(initialize);
         </button>
       </div>
       <section class="milestone-note">
-        <span class="phase-label">M2 · 导入与章节管理</span>
+        <span class="phase-label">M3 · 模型接入与拆解任务</span>
         <p>
-          支持原文导入、清洗预览、自动切章与人工校正、阅读和全文搜索；拆书分析将在后续阶段接入。
+          支持 BYOK 模型设置、章节级 AI
+          拆解、预算控制与证据定位；人物与伏笔知识库将在后续阶段接入。
         </p>
       </section>
       <div class="library-toolbar">
@@ -482,5 +491,7 @@ onMounted(initialize);
         </div>
       </form>
     </dialog>
+
+    <ModelSettings ref="modelSettings" />
   </div>
 </template>

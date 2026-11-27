@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import {
   ApiError,
   request,
+  type AnalysisChapterRow,
+  type AnalysisEstimate,
+  type AnalysisTask,
   type Book,
   type Chapter,
+  type ChapterAnalysis,
   type ChapterContent,
   type CleaningPreview,
   type SearchResult,
   type Source,
+  type SplitSuggestion,
 } from "./api";
 
 const props = defineProps<{ book: Book }>();
@@ -35,6 +40,14 @@ const readerRef = ref<HTMLPreElement>();
 const markRef = ref<HTMLElement>();
 const splitCandidate = ref<number | null>(null);
 const highlight = ref<{ start: number; end: number } | null>(null);
+const showAnalysis = ref(false);
+const analysisTask = ref<AnalysisTask | null>(null);
+const analysisRows = ref<AnalysisChapterRow[]>([]);
+const estimate = ref<AnalysisEstimate | null>(null);
+const budgetInput = ref<string | number>("");
+const chapterAnalysis = ref<ChapterAnalysis | null>(null);
+const suggestions = ref<SplitSuggestion | null>(null);
+let pollTimer: number | undefined;
 
 const statusLabel = computed(() =>
   !source.value
@@ -48,6 +61,20 @@ const confidenceLabel: Record<Chapter["confidence"], string> = {
   medium: "中置信",
   low: "低置信",
   manual: "已校正",
+  model: "模型切章",
+};
+const taskStatusLabel: Record<AnalysisTask["status"], string> = {
+  running: "运行中",
+  completed: "已完成",
+  partial_failed: "部分失败",
+  cancelled: "已取消",
+  interrupted: "已中断",
+  budget_stopped: "达预算上限",
+};
+const claimTypeLabel: Record<string, string> = {
+  fact: "事实",
+  inference: "推断",
+  evaluation: "评价",
 };
 
 function report(cause: unknown) {
@@ -331,6 +358,157 @@ function step(direction: -1 | 1) {
   if (next) void openChapter(next.id);
 }
 
+async function suggestSplit() {
+  await run(async () => {
+    suggestions.value = await request<SplitSuggestion>(
+      `/books/${props.book.id}/split/suggest`,
+      { method: "POST" },
+    );
+    notice.value = `模型给出 ${suggestions.value.proposals.length} 个章节边界，请核对后应用`;
+  });
+}
+
+async function applySuggestions() {
+  if (!suggestions.value) return;
+  if (
+    !window.confirm(
+      `应用模型切章（${suggestions.value.proposals.length} 章）会替换现有章节，确定继续？`,
+    )
+  )
+    return;
+  await run(async () => {
+    chapters.value = await request<Chapter[]>(
+      `/books/${props.book.id}/split/apply`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          boundaries: suggestions.value!.proposals,
+        }),
+      },
+    );
+    suggestions.value = null;
+    current.value = null;
+    emit("status", chapters.value.length > 0 ? "ready" : "imported");
+    notice.value = `模型切章完成，共 ${chapters.value.length} 章`;
+  });
+}
+
+function schedulePoll() {
+  window.clearTimeout(pollTimer);
+  if (analysisTask.value?.status === "running") {
+    pollTimer = window.setTimeout(() => void loadAnalysis(true), 3000);
+  }
+}
+
+async function loadAnalysis(silent = false) {
+  const previousStatus = analysisTask.value?.status;
+  try {
+    const data = await request<{
+      task: AnalysisTask | Record<never, never>;
+      chapters: AnalysisChapterRow[];
+    }>(`/books/${props.book.id}/analysis`);
+    analysisTask.value = "id" in data.task ? data.task : null;
+    analysisRows.value = data.chapters;
+    if (
+      previousStatus === "running" &&
+      analysisTask.value?.status !== "running"
+    )
+      await loadChapterAnalysis();
+  } catch (cause) {
+    if (!silent) report(cause);
+  }
+  schedulePoll();
+}
+
+async function loadChapterAnalysis() {
+  chapterAnalysis.value = null;
+  if (!showAnalysis.value || !current.value) return;
+  try {
+    chapterAnalysis.value = await request<ChapterAnalysis>(
+      `/books/${props.book.id}/analysis/chapters/${current.value.chapter.id}`,
+    );
+  } catch (cause) {
+    if (!(cause instanceof ApiError && cause.code === "ANALYSIS_NOT_FOUND"))
+      report(cause);
+  }
+}
+
+async function toggleAnalysis() {
+  showAnalysis.value = !showAnalysis.value;
+  if (showAnalysis.value) {
+    await loadAnalysis();
+    await loadChapterAnalysis();
+  } else {
+    window.clearTimeout(pollTimer);
+  }
+}
+
+async function loadEstimate() {
+  await run(async () => {
+    estimate.value = await request<AnalysisEstimate>(
+      `/books/${props.book.id}/analysis/estimate`,
+      { method: "POST" },
+    );
+  });
+}
+
+async function startAnalysis() {
+  const raw = String(budgetInput.value ?? "").trim();
+  const budget = raw ? Number(raw) : null;
+  if (budget !== null && (!Number.isFinite(budget) || budget <= 0)) {
+    error.value = "预算需为正数（元）";
+    return;
+  }
+  await run(async () => {
+    analysisTask.value = await request<AnalysisTask>(
+      `/books/${props.book.id}/analysis/start`,
+      { method: "POST", body: JSON.stringify({ budget }) },
+    );
+    notice.value = "分析任务已启动，可离开页面，进度会持续保存";
+    await loadAnalysis();
+  });
+}
+
+async function cancelAnalysis() {
+  if (!analysisTask.value) return;
+  await run(async () => {
+    analysisTask.value = await request<AnalysisTask>(
+      `/books/${props.book.id}/analysis/${analysisTask.value!.id}/cancel`,
+      { method: "POST" },
+    );
+    notice.value = "任务已取消，已完成结果保留";
+    await loadAnalysis();
+  });
+}
+
+async function retryAnalysis() {
+  if (!analysisTask.value) return;
+  await run(async () => {
+    analysisTask.value = await request<AnalysisTask>(
+      `/books/${props.book.id}/analysis/${analysisTask.value!.id}/retry`,
+      { method: "POST" },
+    );
+    notice.value = "已重新执行未完成章节";
+    await loadAnalysis();
+  });
+}
+
+function openEvidence(item: { evidence?: { start: number; end: number } }) {
+  if (!current.value || !item.evidence) return;
+  void openChapter(
+    current.value.chapter.id,
+    item.evidence.start,
+    item.evidence.end - item.evidence.start,
+  );
+}
+
+watch(
+  () => current.value?.chapter.id,
+  () => void loadChapterAnalysis(),
+);
+
+onUnmounted(() => window.clearTimeout(pollTimer));
+
 load();
 </script>
 
@@ -400,12 +578,51 @@ load();
             清洗预览
           </button>
           <button
+            class="secondary-button"
+            :disabled="busy"
+            @click="suggestSplit"
+          >
+            模型兜底切章
+          </button>
+          <button
             class="primary-button"
             :disabled="busy"
             @click="doSplit(false)"
           >
             自动切章
           </button>
+        </div>
+        <div v-if="suggestions" class="suggestion-panel">
+          <h3>模型切章建议（{{ suggestions.proposals.length }} 章）</h3>
+          <p class="muted">
+            本次调用
+            {{ suggestions.inputTokens + suggestions.outputTokens }} token，约
+            {{ suggestions.cost.toFixed(4) }}
+            元。请核对标题与位置后应用。
+          </p>
+          <ul class="suggestion-list">
+            <li v-for="(proposal, index) in suggestions.proposals" :key="index">
+              <span class="cleaning-line-no">{{ index + 1 }}</span>
+              <span>{{ proposal.title }}</span>
+              <span class="muted">偏移 {{ proposal.start }}</span>
+            </li>
+          </ul>
+          <div class="prepare-actions">
+            <button
+              class="primary-button"
+              :disabled="busy"
+              @click="applySuggestions"
+            >
+              应用模型切章（{{ suggestions.proposals.length }} 章）
+            </button>
+            <button
+              class="text-button"
+              :disabled="busy"
+              @click="suggestions = null"
+            >
+              放弃建议
+            </button>
+          </div>
         </div>
         <details class="reimport">
           <summary>编码不对？重新导入</summary>
@@ -490,6 +707,13 @@ load();
           >
             合并所选（{{ mergeIds.size }}）
           </button>
+          <button
+            class="secondary-button"
+            :class="{ active: showAnalysis }"
+            @click="toggleAnalysis"
+          >
+            AI 拆解
+          </button>
           <button class="text-button" :disabled="busy" @click="doSplit(true)">
             重新切分
           </button>
@@ -524,7 +748,7 @@ load();
         </ul>
         <button class="text-button" @click="results = null">清除结果</button>
       </div>
-      <div class="reader-columns">
+      <div class="reader-columns" :class="{ 'with-analysis': showAnalysis }">
         <aside class="chapter-list" aria-label="章节列表">
           <h3>章节 {{ chapters.length }}</h3>
           <ul>
@@ -558,6 +782,11 @@ load();
                     v-else-if="chapter.confidence === 'manual'"
                     class="badge ok"
                     >已校正</em
+                  >
+                  <em
+                    v-else-if="chapter.confidence === 'model'"
+                    class="badge ok"
+                    >模型切章</em
                   >
                 </span>
               </button>
@@ -638,6 +867,222 @@ load();
             </p>
           </div>
         </article>
+        <aside v-if="showAnalysis" class="analysis-panel" aria-label="AI 拆解">
+          <div class="analysis-heading">
+            <h3>AI 拆解</h3>
+            <button class="text-button" @click="toggleAnalysis">收起</button>
+          </div>
+          <section class="task-card">
+            <template v-if="analysisTask">
+              <p>
+                <span
+                  class="badge"
+                  :class="{
+                    ok: analysisTask.status === 'completed',
+                    warn: analysisTask.status !== 'completed',
+                  }"
+                  >{{ taskStatusLabel[analysisTask.status] }}</span
+                >
+                <span class="muted">
+                  {{ analysisTask.doneChapters }}/{{
+                    analysisTask.totalChapters
+                  }}
+                  章<template v-if="analysisTask.failedChapters > 0">
+                    · 失败 {{ analysisTask.failedChapters }}</template
+                  >
+                </span>
+              </p>
+              <p class="muted">
+                实际 {{ analysisTask.cost.toFixed(4) }} 元 / 预估
+                {{ analysisTask.estimate.toFixed(4) }} 元<template
+                  v-if="analysisTask.budget !== null"
+                >
+                  · 上限 {{ analysisTask.budget }} 元</template
+                >
+              </p>
+              <p class="muted">
+                token：输入 {{ analysisTask.inputTokens.toLocaleString() }} /
+                输出 {{ analysisTask.outputTokens.toLocaleString() }}
+              </p>
+              <p v-if="analysisTask.error" class="error-message">
+                {{ analysisTask.error }}
+              </p>
+              <div class="prepare-actions">
+                <button
+                  v-if="analysisTask.status === 'running'"
+                  class="secondary-button"
+                  :disabled="busy"
+                  @click="cancelAnalysis"
+                >
+                  取消任务
+                </button>
+                <button
+                  v-if="
+                    ['partial_failed', 'interrupted', 'cancelled'].includes(
+                      analysisTask.status,
+                    )
+                  "
+                  class="secondary-button"
+                  :disabled="busy"
+                  @click="retryAnalysis"
+                >
+                  续跑未完成章节
+                </button>
+                <button
+                  v-if="analysisTask.status === 'budget_stopped'"
+                  class="secondary-button"
+                  :disabled="busy"
+                  @click="
+                    analysisTask = null;
+                    estimate = null;
+                  "
+                >
+                  调整预算并发起新任务
+                </button>
+              </div>
+            </template>
+            <template v-else>
+              <p class="muted">
+                按章调用模型生成摘要、事件、人物、冲突、情绪与钩子；需先在右上角填写模型
+                Key。
+              </p>
+              <div v-if="estimate" class="estimate-card">
+                <p>
+                  预估：{{ estimate.chapters }} 章 · 输入
+                  {{ estimate.inputTokens.toLocaleString() }} token · 输出
+                  {{ estimate.outputTokens.toLocaleString() }} token
+                </p>
+                <p>
+                  约 <strong>{{ estimate.cost.toFixed(4) }}</strong> 元（{{
+                    estimate.model
+                  }}）
+                </p>
+              </div>
+              <label class="budget-label"
+                >费用上限（元，选填）<input
+                  v-model="budgetInput"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="不限"
+                  :disabled="busy"
+              /></label>
+              <div class="prepare-actions">
+                <button
+                  class="secondary-button"
+                  :disabled="busy"
+                  @click="loadEstimate"
+                >
+                  成本预估
+                </button>
+                <button
+                  class="primary-button"
+                  :disabled="busy"
+                  @click="startAnalysis"
+                >
+                  启动分析
+                </button>
+              </div>
+            </template>
+          </section>
+          <section v-if="current" class="chapter-analysis">
+            <template v-if="chapterAnalysis">
+              <h4>{{ current.chapter.title }}</h4>
+              <p class="analysis-summary">
+                {{ chapterAnalysis.result.summary }}
+              </p>
+              <p>
+                <span class="badge ok">{{
+                  chapterAnalysis.result.function
+                }}</span>
+                <span class="badge">{{
+                  chapterAnalysis.result.viewpoint
+                }}</span>
+              </p>
+              <h5>事件</h5>
+              <ul class="claim-list">
+                <li
+                  v-for="(event, index) in chapterAnalysis.result.events"
+                  :key="index"
+                >
+                  <span class="badge" :class="{ warn: event.unsupported }">{{
+                    event.unsupported
+                      ? "无证据"
+                      : claimTypeLabel[event.claimType ?? "fact"]
+                  }}</span>
+                  <span>{{ event.content }}</span>
+                  <button
+                    v-if="event.evidence"
+                    class="text-button evidence-link"
+                    @click="openEvidence(event)"
+                  >
+                    原文
+                  </button>
+                </li>
+              </ul>
+              <h5>人物</h5>
+              <ul class="claim-list">
+                <li
+                  v-for="(person, index) in chapterAnalysis.result.characters"
+                  :key="index"
+                >
+                  <strong>{{ person.name }}</strong>
+                  <span class="muted">{{ person.note }}</span>
+                  <button
+                    v-if="person.evidence"
+                    class="text-button evidence-link"
+                    @click="openEvidence(person)"
+                  >
+                    原文
+                  </button>
+                </li>
+              </ul>
+              <template v-if="chapterAnalysis.result.conflict">
+                <h5>冲突</h5>
+                <p>
+                  {{ chapterAnalysis.result.conflict.content }}
+                  <button
+                    v-if="chapterAnalysis.result.conflict.evidence"
+                    class="text-button evidence-link"
+                    @click="openEvidence(chapterAnalysis.result.conflict)"
+                  >
+                    原文
+                  </button>
+                </p>
+              </template>
+              <h5>情绪</h5>
+              <p>
+                {{ chapterAnalysis.result.emotion.from }} →
+                {{ chapterAnalysis.result.emotion.to
+                }}<template v-if="chapterAnalysis.result.emotion.trigger">
+                  （{{ chapterAnalysis.result.emotion.trigger }}）</template
+                >
+                <button
+                  v-if="chapterAnalysis.result.emotion.evidence"
+                  class="text-button evidence-link"
+                  @click="openEvidence(chapterAnalysis.result.emotion)"
+                >
+                  原文
+                </button>
+              </p>
+              <template v-if="chapterAnalysis.result.hook">
+                <h5>钩子（强度 {{ chapterAnalysis.result.hook.strength }}）</h5>
+                <p>
+                  {{ chapterAnalysis.result.hook.content }}
+                  <button
+                    v-if="chapterAnalysis.result.hook.evidence"
+                    class="text-button evidence-link"
+                    @click="openEvidence(chapterAnalysis.result.hook)"
+                  >
+                    原文
+                  </button>
+                </p>
+              </template>
+            </template>
+            <p v-else class="muted">本章暂无分析结果；启动任务后按章生成。</p>
+          </section>
+          <p v-else class="muted">选择章节后在此查看拆解结果。</p>
+        </aside>
       </div>
     </section>
 

@@ -27,15 +27,18 @@ public class ManuscriptController {
     private final CleaningService cleaning;
     private final SplitService splitter;
     private final ChapterService chapters;
+    private final SplitSuggestionService suggestions;
 
     public ManuscriptController(BookService books, AccountService accounts, ImportService imports,
-                                CleaningService cleaning, SplitService splitter, ChapterService chapters) {
+                                CleaningService cleaning, SplitService splitter, ChapterService chapters,
+                                SplitSuggestionService suggestions) {
         this.books = books;
         this.accounts = accounts;
         this.imports = imports;
         this.cleaning = cleaning;
         this.splitter = splitter;
         this.chapters = chapters;
+        this.suggestions = suggestions;
     }
 
     @PostMapping("/import")
@@ -81,9 +84,23 @@ public class ManuscriptController {
         return Map.of("count", count, "chapters", chapters.list(id));
     }
 
+    @PostMapping("/split/suggest")
+    SplitSuggestionService.SuggestionView suggestSplit(Principal principal, @PathVariable UUID bookId) {
+        String ownerId = accounts.byUsername(principal.getName()).id();
+        return suggestions.suggest(ownerId, books.get(ownerId, bookId).id());
+    }
+
+    @PostMapping("/split/apply")
+    List<ChapterService.Chapter> applySplit(Principal principal, @PathVariable UUID bookId,
+                                            @RequestBody ApplySplit input) {
+        return suggestions.apply(ownedBook(principal, bookId), input.boundaries());
+    }
+
     private String ownedBook(Principal principal, UUID bookId) {
         return books.get(accounts.byUsername(principal.getName()).id(), bookId).id();
     }
 
     public record ApplyCleaning(List<Integer> lines) { }
+
+    public record ApplySplit(List<SplitSuggestionService.Boundary> boundaries) { }
 }

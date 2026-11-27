@@ -8,4 +8,7 @@
     <changeSet id="002-manuscript" author="cliff">
         <sqlFile path="002-manuscript.sql" relativeToChangelogFile="true" encoding="UTF-8"/>
     </changeSet>
+    <changeSet id="003-model" author="cliff">
+        <sqlFile path="003-model.sql" relativeToChangelogFile="true" encoding="UTF-8"/>
+    </changeSet>
 </databaseChangeLog>

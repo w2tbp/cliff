@@ -77,7 +77,7 @@ public class SplitService {
         return drafts.size();
     }
 
-    private String confidenceFor(List<Heading> headings) {
+    String confidenceFor(List<Heading> headings) {
         long numbered = headings.stream().filter(heading -> heading.number() != null).count();
         return numbered >= 3 && numbered >= headings.size() / 2 ? "high" : "medium";
     }
