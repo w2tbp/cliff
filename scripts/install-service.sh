@@ -43,7 +43,8 @@ if [[ ! -f "$jar" ]]; then printf '找不到 JAR: %s\n' "$jar" >&2; exit 2; fi
 for script in run.sh backup.py; do
   if [[ ! -f "$root/scripts/$script" ]]; then printf '缺少部署脚本: %s\n' "$script" >&2; exit 2; fi
 done
-if [[ -e /etc/systemd/system/cliff.service || -e /opt/cliff || -e /etc/cliff || -e "$data_dir" || -e /var/backups/cliff ]] || id cliff >/dev/null 2>&1; then
+if [[ -e /etc/systemd/system/cliff.service || -e /opt/cliff || -e /etc/cliff \
+      || -e "$data_dir" || -e /var/backups/cliff ]] || id cliff >/dev/null 2>&1; then
   printf '目标路径或 cliff 账号已存在；为避免覆盖已有安装，本脚本仅执行首次注册。\n' >&2; exit 2
 fi
 java_bin=$(command -v java)

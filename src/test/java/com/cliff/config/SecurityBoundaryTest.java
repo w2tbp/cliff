@@ -1,9 +1,6 @@
 package com.cliff.config;
 
 import com.cliff.auth.AuthRateLimitFilter;
-import com.cliff.config.CliffProperties;
-import com.cliff.config.SecurityConfig;
-import com.cliff.config.TransportFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;

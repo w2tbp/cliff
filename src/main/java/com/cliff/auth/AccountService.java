@@ -7,13 +7,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.dao.DataAccessException;
-import org.sqlite.SQLiteErrorCode;
-import org.sqlite.SQLiteException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
 
 @Service
 public class AccountService {
@@ -30,7 +30,8 @@ public class AccountService {
     }
 
     public boolean registrationAllowed() {
-        return properties.registrationOpen() || jdbc.queryForObject("SELECT COUNT(*) FROM accounts", Integer.class) == 0;
+        return properties.registrationOpen()
+                || jdbc.queryForObject("SELECT COUNT(*) FROM accounts", Integer.class) == 0;
     }
 
     @Transactional
@@ -53,8 +54,10 @@ public class AccountService {
     }
 
     public AccountView authenticate(String username, String password) {
-        List<AccountRecord> matches = jdbc.query("SELECT id, username, password_hash FROM accounts WHERE username = ?",
-                (row, index) -> new AccountRecord(row.getString("id"), row.getString("username"), row.getString("password_hash")),
+        List<AccountRecord> matches = jdbc.query(
+                "SELECT id, username, password_hash FROM accounts WHERE username = ?",
+                (row, index) -> new AccountRecord(
+                        row.getString("id"), row.getString("username"), row.getString("password_hash")),
                 username.toLowerCase(Locale.ROOT));
         String hash = matches.isEmpty() ? dummyHash : matches.get(0).passwordHash();
         if (!passwords.matches(password, hash) || matches.isEmpty()) {
@@ -67,7 +70,8 @@ public class AccountService {
     public AccountView byUsername(String username) {
         return jdbc.query("SELECT id, username FROM accounts WHERE username = ?",
                         (row, index) -> new AccountView(row.getString("id"), row.getString("username")), username)
-                .stream().findFirst().orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "请重新登录"));
+                .stream().findFirst()
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "请重新登录"));
     }
 
     public record AccountView(String id, String username) { }

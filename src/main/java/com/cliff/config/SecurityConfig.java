@@ -13,9 +13,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.session.web.http.DefaultCookieSerializer;
@@ -62,7 +62,8 @@ public class SecurityConfig {
 
     @Bean
     FilterRegistrationBean<AuthRateLimitFilter> authRateLimiter(CliffProperties properties, ObjectMapper mapper) {
-        var registration = new FilterRegistrationBean<>(new AuthRateLimitFilter(properties.authAttemptsPerWindow(), mapper));
+        var registration = new FilterRegistrationBean<>(
+                new AuthRateLimitFilter(properties.authAttemptsPerWindow(), mapper));
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
         return registration;
     }
@@ -73,7 +74,8 @@ public class SecurityConfig {
                                              ObjectMapper mapper) throws Exception {
         return http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/status", "/api/auth/csrf", "/api/auth/login", "/api/auth/register", "/api/health").permitAll()
+                        .requestMatchers("/api/auth/status", "/api/auth/csrf", "/api/auth/login",
+                                "/api/auth/register", "/api/health").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .requestMatchers("/", "/index.html", "/assets/**", "/favicon.svg", "/error").permitAll()
                         .anyRequest().denyAll())
@@ -84,7 +86,9 @@ public class SecurityConfig {
                 .httpBasic(basic -> basic.disable())
                 .logout(logout -> logout.disable())
                 .headers(headers -> headers.contentSecurityPolicy(csp -> csp
-                        .policyDirectives("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")))
+                        .policyDirectives("default-src 'self'; script-src 'self'; style-src 'self'; "
+                                + "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
+                                + "base-uri 'none'; form-action 'self'")))
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) ->
                                 ApiError.write(mapper, response, 401, "UNAUTHENTICATED", "请先登录"))

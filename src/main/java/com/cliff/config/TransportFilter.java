@@ -28,7 +28,8 @@ public class TransportFilter extends OncePerRequestFilter {
             ApiError.write(mapper, response, 426, "TLS_REQUIRED", "生产模式要求加密连接，拒绝明文访问");
             return;
         }
-        if (!requireTls && (!LOOPBACK.contains(request.getRemoteAddr()) || !LOCAL_HOSTS.contains(request.getServerName()))) {
+        if (!requireTls && (!LOOPBACK.contains(request.getRemoteAddr())
+                || !LOCAL_HOSTS.contains(request.getServerName()))) {
             ApiError.write(mapper, response, 403, "LOCAL_ONLY", "开发模式仅允许本机访问");
             return;
         }

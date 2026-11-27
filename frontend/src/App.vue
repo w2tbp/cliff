@@ -259,8 +259,8 @@ onMounted(initialize);
                 :autocomplete="
                   mode === 'register' ? 'new-password' : 'current-password'
                 "
-                placeholder="至少 12 位，建议使用长口令"
-                minlength="12"
+                placeholder="至少 8 位，建议使用长口令"
+                minlength="8"
                 maxlength="128"
                 required
                 :disabled="busy"
@@ -272,7 +272,7 @@ onMounted(initialize);
                 type="password"
                 autocomplete="new-password"
                 placeholder="再次输入密码"
-                minlength="12"
+                minlength="8"
                 maxlength="128"
                 required
                 :disabled="busy"

@@ -14,10 +14,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Base64;
-import org.springframework.session.Session;
-import org.springframework.session.SessionRepository;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +25,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -68,12 +68,15 @@ class ApiIntegrationTest {
         assertThat(json(result).get("username").asText()).isEqualTo("reader");
         assertThat(result.body()).doesNotContain("password", "hash");
         assertThat(client.get("/api/auth/me").statusCode()).isEqualTo(200);
-        assertThat(jdbc.queryForObject("SELECT password_hash FROM accounts", String.class)).startsWith("$argon2id$").doesNotContain(PASSWORD);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = 'reader'", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT password_hash FROM accounts", String.class))
+                .startsWith("$argon2id$").doesNotContain(PASSWORD);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = 'reader'", Integer.class)).isEqualTo(1);
         assertThat(json(client.get("/api/auth/status")).get("registrationAllowed").asBoolean()).isFalse();
         var other = new Client();
         assertThat(other.post("/api/auth/register", credentials("stranger")).statusCode()).isEqualTo(403);
-        assertThat(client.cookies.getCookieStore().getCookies()).anyMatch(cookie -> cookie.getName().equals("CLIFF_SESSION") && cookie.isHttpOnly());
+        assertThat(client.cookies.getCookieStore().getCookies())
+                .anyMatch(cookie -> cookie.getName().equals("CLIFF_SESSION") && cookie.isHttpOnly());
         assertThat(result.headers().firstValue("set-cookie").orElseThrow()).contains("SameSite=Strict");
     }
 
@@ -87,7 +90,8 @@ class ApiIntegrationTest {
         assertThat(client.sessionCookie()).isNotEqualTo(before);
         assertThat(client.post("/api/auth/logout", Map.of()).statusCode()).isEqualTo(204);
         assertThat(client.get("/api/auth/me").statusCode()).isEqualTo(401);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = 'reader'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = 'reader'", Integer.class)).isZero();
     }
 
     @Test
@@ -118,7 +122,8 @@ class ApiIntegrationTest {
         seedAccount("reader");
         var client = new Client();
         assertThat(client.get("/api/books").statusCode()).isEqualTo(401);
-        var failure = client.post("/api/auth/login", Map.of("username", "reader", "password", "incorrect-long-password"));
+        var failure = client.post("/api/auth/login",
+                Map.of("username", "reader", "password", "incorrect-long-password"));
         assertThat(failure.statusCode()).isEqualTo(401);
         assertThat(json(failure).get("code").asText()).isEqualTo("INVALID_CREDENTIALS");
         assertThat(client.get("/api/auth/me").statusCode()).isEqualTo(401);
@@ -150,20 +155,24 @@ class ApiIntegrationTest {
         assertThat(b.get("/api/books/" + id).statusCode()).isEqualTo(403);
         assertThat(json(b.get("/api/books"))).isEmpty();
         assertThat(json(a.get("/api/books"))).hasSize(1);
-        assertThat(b.post("/api/books", Map.of("title", "冒名", "author", "", "ownerId", "reader_a")).statusCode()).isEqualTo(400);
+        assertThat(b.post("/api/books",
+                Map.of("title", "冒名", "author", "", "ownerId", "reader_a")).statusCode()).isEqualTo(400);
         assertThat(a.get("/api/books/" + UUID.randomUUID()).statusCode()).isEqualTo(404);
     }
 
     @Test
     void invalidFieldsAreRejectedWithoutEchoingInput() throws Exception {
         var client = new Client();
-        var shortPassword = client.post("/api/auth/register", Map.of("username", "reader", "password", "short-test"));
+        var shortPassword = client.post("/api/auth/register",
+                Map.of("username", "reader", "password", "short12"));
         assertThat(shortPassword.statusCode()).isEqualTo(400);
-        assertThat(shortPassword.body()).doesNotContain("short-test");
+        assertThat(shortPassword.body()).doesNotContain("short12");
         client.post("/api/auth/register", credentials("reader"));
         assertThat(client.post("/api/books", Map.of("title", " ", "author", "")).statusCode()).isEqualTo(400);
-        assertThat(client.post("/api/books", Map.of("title", "长".repeat(121), "author", "")).statusCode()).isEqualTo(400);
-        assertThat(client.post("/api/books", Map.of("title", "书名", "author", "", "unknown", true)).statusCode()).isEqualTo(400);
+        assertThat(client.post("/api/books",
+                Map.of("title", "长".repeat(121), "author", "")).statusCode()).isEqualTo(400);
+        assertThat(client.post("/api/books",
+                Map.of("title", "书名", "author", "", "unknown", true)).statusCode()).isEqualTo(400);
     }
 
     @Test
@@ -250,10 +259,12 @@ class ApiIntegrationTest {
 
     private class Client {
         final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
-        final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).connectTimeout(Duration.ofSeconds(10)).build();
+        final HttpClient http = HttpClient.newBuilder()
+                .cookieHandler(cookies).connectTimeout(Duration.ofSeconds(10)).build();
 
         HttpResponse<String> get(String path) throws Exception {
-            return http.send(HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).GET().build(), HttpResponse.BodyHandlers.ofString());
+            return http.send(HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
         }
 
         HttpResponse<String> post(String path, Object body) throws Exception {
@@ -262,16 +273,21 @@ class ApiIntegrationTest {
         }
 
         HttpResponse<String> rawPost(String path, Object body, String csrf) throws Exception {
-            var builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json");
+            var builder = HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20))
+                    .header("Content-Type", "application/json");
             if (csrf != null) builder.header("X-CSRF-TOKEN", csrf);
-            return http.send(builder.POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build(), HttpResponse.BodyHandlers.ofString());
+            return http.send(builder.POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build(),
+                    HttpResponse.BodyHandlers.ofString());
         }
 
         String sessionCookie() {
-            return cookies.getCookieStore().getCookies().stream().filter(cookie -> cookie.getName().equals("CLIFF_SESSION"))
+            return cookies.getCookieStore().getCookies().stream()
+                    .filter(cookie -> cookie.getName().equals("CLIFF_SESSION"))
                     .findFirst().orElseThrow().getValue();
         }
 
-        URI uri(String path) { return URI.create("http://127.0.0.1:" + port + path); }
+        URI uri(String path) {
+            return URI.create("http://127.0.0.1:" + port + path);
+        }
     }
 }

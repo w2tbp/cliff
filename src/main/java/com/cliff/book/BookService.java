@@ -15,10 +15,14 @@ public class BookService {
             row.getString("id"), row.getString("title"), row.getString("author"), row.getString("created_at"));
     private final JdbcTemplate jdbc;
 
-    public BookService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public BookService(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
 
     public List<Book> list(String ownerId) {
-        return jdbc.query("SELECT id, title, author, created_at FROM books WHERE owner_id = ? ORDER BY created_at DESC, id", MAPPER, ownerId);
+        return jdbc.query(
+                "SELECT id, title, author, created_at FROM books WHERE owner_id = ? ORDER BY created_at DESC, id",
+                MAPPER, ownerId);
     }
 
     public Book create(String ownerId, String title, String author) {

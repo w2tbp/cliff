@@ -91,5 +91,5 @@ public class AuthController {
 
     public record Credentials(
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_]{3,32}") String username,
-            @NotBlank @Size(min = 12, max = 128) String password) { }
+            @NotBlank @Size(min = 8, max = 128) String password) { }
 }

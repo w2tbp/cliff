@@ -1,19 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.2.0 https://maven.apache.org/xsd/assembly-2.2.0.xsd">
-  <id>release</id>
-  <formats><format>zip</format></formats>
-  <includeBaseDirectory>true</includeBaseDirectory>
-  <baseDirectory>cliff</baseDirectory>
-  <files>
-    <file><source>${project.build.directory}/cliff.jar</source><outputDirectory>/</outputDirectory><fileMode>0644</fileMode></file>
-  </files>
-  <fileSets>
-    <fileSet>
-      <directory>${project.basedir}/scripts</directory>
-      <outputDirectory>scripts</outputDirectory>
-      <includes><include>run.sh</include><include>install-service.sh</include><include>backup.py</include></includes>
-      <fileMode>0755</fileMode>
-      <lineEnding>unix</lineEnding>
-    </fileSet>
-  </fileSets>
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.2.0 https://maven.apache.org/xsd/assembly-2.2.0.xsd">
+    <id>release</id>
+    <formats>
+        <format>zip</format>
+    </formats>
+    <includeBaseDirectory>true</includeBaseDirectory>
+    <baseDirectory>cliff</baseDirectory>
+    <files>
+        <file>
+            <source>${project.build.directory}/cliff.jar</source>
+            <outputDirectory>/</outputDirectory>
+            <fileMode>0644</fileMode>
+        </file>
+    </files>
+    <fileSets>
+        <fileSet>
+            <directory>${project.basedir}/scripts</directory>
+            <outputDirectory>scripts</outputDirectory>
+            <includes>
+                <include>run.sh</include>
+                <include>install-service.sh</include>
+                <include>backup.py</include>
+            </includes>
+            <fileMode>0755</fileMode>
+            <lineEnding>unix</lineEnding>
+        </fileSet>
+    </fileSets>
 </assembly>

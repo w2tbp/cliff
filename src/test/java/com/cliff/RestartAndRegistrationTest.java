@@ -28,8 +28,10 @@ class RestartAndRegistrationTest {
     void duplicateUsernameIsConflictAndSessionsSurviveRestartButNotLogout() throws Exception {
         try (var context = start(true, 20)) {
             port = context.getWebServer().getPort();
-            assertThat(post("/api/auth/register", "{\"username\":\"Reader\",\"password\":\"restart-test-password\"}").statusCode()).isEqualTo(201);
-            var duplicate = post("/api/auth/register", "{\"username\":\"READER\",\"password\":\"another-test-password\"}");
+            assertThat(post("/api/auth/register",
+                    "{\"username\":\"Reader\",\"password\":\"restart-test-password\"}").statusCode()).isEqualTo(201);
+            var duplicate = post("/api/auth/register",
+                    "{\"username\":\"READER\",\"password\":\"another-test-password\"}");
             assertThat(duplicate.statusCode()).isEqualTo(409);
             assertThat(mapper.readTree(duplicate.body()).get("code").asText()).isEqualTo("USERNAME_EXISTS");
             assertThat(post("/api/books", "{\"title\":\"重启后保留\",\"author\":\"\"}").statusCode()).isEqualTo(201);
@@ -43,7 +45,8 @@ class RestartAndRegistrationTest {
         try (var context = start(false, 20)) {
             port = context.getWebServer().getPort();
             assertThat(get(browser, "/api/auth/me").statusCode()).isEqualTo(401);
-            assertThat(context.getBean(JdbcTemplate.class).queryForObject("SELECT COUNT(*) FROM books", Integer.class)).isEqualTo(1);
+            assertThat(context.getBean(JdbcTemplate.class)
+                    .queryForObject("SELECT COUNT(*) FROM books", Integer.class)).isEqualTo(1);
         }
     }
 
@@ -63,7 +66,8 @@ class RestartAndRegistrationTest {
             for (int index = 0; index < 61; index++) {
                 assertThat(get(anonymous, "/api/auth/csrf").statusCode()).isEqualTo(index < 60 ? 200 : 429);
             }
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM SPRING_SESSION", Integer.class)).isEqualTo(before + 60);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM SPRING_SESSION", Integer.class))
+                    .isEqualTo(before + 60);
         }
     }
 
@@ -82,8 +86,11 @@ class RestartAndRegistrationTest {
     }
 
     private HttpResponse<String> get(HttpClient client, String path) throws Exception {
-        return client.send(HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).GET().build(), HttpResponse.BodyHandlers.ofString());
+        return client.send(HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
-    private URI uri(String path) { return URI.create("http://127.0.0.1:" + port + path); }
+    private URI uri(String path) {
+        return URI.create("http://127.0.0.1:" + port + path);
+    }
 }
