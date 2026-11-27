@@ -60,6 +60,57 @@ class ManuscriptIntegrationTest {
         jdbc.update("DELETE FROM accounts");
     }
 
+    @Test
+    void reorderMovesTextSoMergeAndSplitStayConsistent() throws Exception {
+        var client = bootstrap("cleaner");
+        String bookId = json(client.post("/api/books", Map.of("title", "调序后校正", "author", ""))).get("id").asText();
+        client.upload(bookId, "sample.txt", sampleText().getBytes(StandardCharsets.UTF_8), null, false, true);
+        var chapters = json(client.post("/api/books/" + bookId + "/split", Map.of())).get("chapters");
+        assertThat(chapters).hasSize(4);
+
+        var applied = json(client.post("/api/books/" + bookId + "/cleaning/apply", Map.of()));
+        assertThat(applied.get("removed").asInt()).isEqualTo(6);
+        assertThat(json(client.get("/api/books/" + bookId + "/chapters"))).isEmpty();
+        var after = json(client.post("/api/books/" + bookId + "/split", Map.of())).get("chapters");
+        String working = Files.readString(DATA.resolve("private/texts/" + bookId + "/working.txt"), StandardCharsets.UTF_8);
+        int cursor = 0;
+        for (JsonNode chapter : after) {
+            assertThat(chapter.get("startOffset").asInt()).isEqualTo(cursor);
+            cursor = chapter.get("endOffset").asInt();
+        }
+        assertThat(cursor).isEqualTo(working.length());
+        String second = after.get(2).get("id").asText();
+        var content = json(client.get("/api/books/" + bookId + "/chapters/" + second + "/content"));
+        assertThat(content.get("content").asText()).contains("翠翠在河边等船").doesNotContain("www.example.com");
+
+        var merged = json(client.post("/api/books/" + bookId + "/chapters/merge",
+                Map.of("ids", List.of(second, after.get(3).get("id").asText()))));
+        assertThat(merged).hasSize(3);
+        var mergedContent = json(client.get("/api/books/" + bookId + "/chapters/" + merged.get(2).get("id").asText() + "/content"));
+        assertThat(mergedContent.get("content").asText()).contains("第二章 重逢").contains("第三章 告别");
+
+        var ids = new ArrayList<String>();
+        merged.forEach(chapter -> ids.add(chapter.get("id").asText()));
+        Collections.reverse(ids);
+        var reordered = json(client.post("/api/books/" + bookId + "/chapters/reorder", Map.of("ids", ids)));
+        String moved = Files.readString(DATA.resolve("private/texts/" + bookId + "/working.txt"), StandardCharsets.UTF_8);
+        assertThat(moved).startsWith("第二章 重逢");
+        cursor = 0;
+        for (JsonNode chapter : reordered) {
+            assertThat(chapter.get("startOffset").asInt()).isEqualTo(cursor);
+            cursor = chapter.get("endOffset").asInt();
+        }
+        assertThat(cursor).isEqualTo(moved.length());
+        var mergedAgain = json(client.post("/api/books/" + bookId + "/chapters/merge",
+                Map.of("ids", List.of(reordered.get(0).get("id").asText(), reordered.get(1).get("id").asText()))));
+        assertThat(mergedAgain).hasSize(2);
+        var finalContent = json(client.get("/api/books/" + bookId + "/chapters/" + mergedAgain.get(0).get("id").asText() + "/content"));
+        assertThat(finalContent.get("content").asText()).contains("第三章 告别").contains("第一章 初见");
+        var splitLast = json(client.post("/api/books/" + bookId + "/chapters/" + mergedAgain.get(1).get("id").asText()
+                + "/split", Map.of("offset", 5)));
+        assertThat(splitLast).hasSize(3);
+    }
+
     static String sampleText() {
         StringBuilder text = new StringBuilder("测试小说\n作者：测试\n");
         String[] titles = {"第一章 初见", "第二章 重逢", "第三章 告别"};

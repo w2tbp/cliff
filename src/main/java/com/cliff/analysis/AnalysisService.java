@@ -136,18 +136,119 @@ public class AnalysisService {
                 AnalysisService::mapRow, taskId, bookId);
     }
 
-    public ChapterResult chapterResult(String bookId, String chapterId) {
-        var rows = jdbc.query("SELECT task_id, result_json, updated_at FROM chapter_analyses "
-                        + "WHERE book_id = ? AND chapter_id = ? AND status = 'done' "
-                        + "ORDER BY updated_at DESC LIMIT 1",
-                (row, index) -> new String[] {row.getString("task_id"), row.getString("result_json"),
-                        row.getString("updated_at")}, bookId, chapterId);
-        if (rows.isEmpty()) {
+    public ChapterView chapterView(String bookId, String chapterId) {
+        String content = chapterContent(bookId, chapterId);
+        if (content == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "CHAPTER_NOT_FOUND", "章节不存在");
+        }
+        ChapterView view = buildView(bookId, chapterId, content);
+        if (view == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "ANALYSIS_NOT_FOUND", "该章节暂无分析结果");
         }
+        return view;
+    }
+
+    public List<ChapterView> chapterViews(String bookId) {
+        String text = texts.readWorking(bookId);
+        List<ChapterView> views = new java.util.ArrayList<>();
+        for (ChapterService.Chapter chapter : chapters.list(bookId)) {
+            if (chapter.endOffset() > text.length()) continue;
+            ChapterView view = buildView(bookId, chapter.id(), text.substring(chapter.startOffset(), chapter.endOffset()));
+            if (view != null) views.add(view);
+        }
+        return views;
+    }
+
+    private ChapterView buildView(String bookId, String chapterId, String content) {
+        String currentSha = sha(content);
+        AiResult ai = latestAi(bookId, chapterId);
+        if (ai != null && ai.contentSha().isEmpty()) {
+            jdbc.update("UPDATE chapter_analyses SET content_sha = ? WHERE id = ?", currentSha, ai.id());
+            ai = new AiResult(ai.id(), ai.taskId(), ai.resultJson(), ai.updatedAt(), currentSha);
+        }
+        var edits = jdbc.query("SELECT result_json, base_content_sha, edited_at FROM chapter_analysis_edits "
+                        + "WHERE book_id = ? AND chapter_id = ?",
+                (row, index) -> new EditRow(row.getString("result_json"), row.getString("base_content_sha"),
+                        row.getString("edited_at")), bookId, chapterId);
+        if (ai == null && edits.isEmpty()) return null;
+        JsonNode aiResult = ai == null ? null : readTree(ai.resultJson());
+        if (!edits.isEmpty()) {
+            EditRow edit = edits.get(0);
+            return new ChapterView(chapterId, ai == null ? "" : ai.taskId(), AnalysisPrompts.CHAPTER_VERSION,
+                    readTree(enrich(edit.resultJson(), content)), "user",
+                    !edit.baseContentSha().equals(currentSha), ai == null ? null : ai.updatedAt(),
+                    edit.editedAt(), aiResult, currentSha);
+        }
+        return new ChapterView(chapterId, ai.taskId(), AnalysisPrompts.CHAPTER_VERSION, aiResult, "ai",
+                !ai.contentSha().equals(currentSha), ai.updatedAt(), null, null, currentSha);
+    }
+
+    @Transactional
+    public ChapterView saveEdit(String bookId, String chapterId, JsonNode result) {
+        String content = chapterContent(bookId, chapterId);
+        if (content == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "CHAPTER_NOT_FOUND", "章节不存在");
+        }
+        String raw;
         try {
-            return new ChapterResult(chapterId, rows.get(0)[0], AnalysisPrompts.CHAPTER_VERSION,
-                    mapper.readTree(rows.get(0)[1]), rows.get(0)[2]);
+            raw = mapper.writeValueAsString(stripDerived(result));
+        } catch (Exception exception) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ANALYSIS", "校正内容不是有效 JSON");
+        }
+        String errors = validate(raw, content);
+        if (errors != null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ANALYSIS", errors);
+        }
+        AiResult ai = latestAi(bookId, chapterId);
+        String now = Instant.now().toString();
+        jdbc.update("INSERT INTO chapter_analysis_edits(chapter_id, book_id, result_json, base_content_sha, "
+                        + "base_updated_at, edited_at) VALUES (?, ?, ?, ?, ?, ?) "
+                        + "ON CONFLICT(chapter_id) DO UPDATE SET result_json = excluded.result_json, "
+                        + "base_content_sha = excluded.base_content_sha, base_updated_at = excluded.base_updated_at, "
+                        + "edited_at = excluded.edited_at",
+                chapterId, bookId, enrich(raw, content), sha(content), ai == null ? "" : ai.updatedAt(), now);
+        return chapterView(bookId, chapterId);
+    }
+
+    @Transactional
+    public void deleteEdit(String bookId, String chapterId) {
+        jdbc.update("DELETE FROM chapter_analysis_edits WHERE book_id = ? AND chapter_id = ?", bookId, chapterId);
+    }
+
+    public String chapterContent(String bookId, String chapterId) {
+        var rows = jdbc.query("SELECT start_offset, end_offset FROM chapters WHERE id = ? AND book_id = ?",
+                (rs, index) -> new int[] {rs.getInt("start_offset"), rs.getInt("end_offset")}, chapterId, bookId);
+        if (rows.isEmpty()) return null;
+        String text = texts.readWorking(bookId);
+        if (rows.get(0)[1] > text.length()) return null;
+        return text.substring(rows.get(0)[0], rows.get(0)[1]);
+    }
+
+    private AiResult latestAi(String bookId, String chapterId) {
+        var rows = jdbc.query("SELECT id, task_id, result_json, updated_at, content_sha FROM chapter_analyses "
+                        + "WHERE book_id = ? AND chapter_id = ? AND status = 'done' "
+                        + "ORDER BY updated_at DESC LIMIT 1",
+                (row, index) -> new AiResult(row.getString("id"), row.getString("task_id"),
+                        row.getString("result_json"), row.getString("updated_at"), row.getString("content_sha")),
+                bookId, chapterId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private JsonNode stripDerived(JsonNode node) {
+        if (node.isObject()) {
+            ObjectNode object = (ObjectNode) node;
+            object.remove("evidence");
+            object.remove("unsupported");
+            object.forEach(this::stripDerived);
+        } else if (node.isArray()) {
+            node.forEach(this::stripDerived);
+        }
+        return node;
+    }
+
+    private JsonNode readTree(String raw) {
+        try {
+            return mapper.readTree(raw);
         } catch (Exception exception) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "分析结果读取失败");
         }
@@ -232,7 +333,7 @@ public class AnalysisService {
             String content = text.substring(chapterRows.get(0)[0], chapterRows.get(0)[1]);
             String cached = lookupCache(row.cacheKey());
             if (cached != null) {
-                markDone(row, cached, null, 0, 0, 0, true);
+                markDone(row, cached, null, 0, 0, 0, true, sha(content));
                 continue;
             }
             if (budget != null) {
@@ -249,7 +350,7 @@ public class AnalysisService {
             try {
                 Outcome outcome = analyze(stored, apiKey, row.title(), content, handle);
                 markDone(row, outcome.resultJson(), outcome.rawBody(), outcome.inputTokens(),
-                        outcome.outputTokens(), outcome.elapsedMs(), false);
+                        outcome.outputTokens(), outcome.elapsedMs(), false, sha(content));
                 jdbc.update("UPDATE analysis_tasks SET input_tokens = input_tokens + ?, "
                                 + "output_tokens = output_tokens + ?, cost = cost + ?, updated_at = ? WHERE id = ?",
                         outcome.inputTokens(), outcome.outputTokens(),
@@ -363,8 +464,10 @@ public class AnalysisService {
                         ? chapterText.indexOf(quote.asText()) : -1;
                 if (start >= 0) {
                     object.putObject("evidence").put("start", start).put("end", start + quote.asText().length());
+                    object.remove("unsupported");
                 } else {
                     object.put("unsupported", true);
+                    object.remove("evidence");
                 }
             }
             object.forEach(child -> enrichNode(child, chapterText));
@@ -374,12 +477,12 @@ public class AnalysisService {
     }
 
     private void markDone(ChapterRow row, String resultJson, String rawBody, int inputTokens, int outputTokens,
-                          long elapsedMs, boolean cached) {
+                          long elapsedMs, boolean cached, String contentSha) {
         String now = Instant.now().toString();
         jdbc.update("UPDATE chapter_analyses SET status = 'done', result_json = ?, raw_response = ?, "
                         + "input_tokens = ?, output_tokens = ?, elapsed_ms = ?, cached = ?, error = '', "
-                        + "updated_at = ? WHERE id = ?",
-                resultJson, rawBody, inputTokens, outputTokens, elapsedMs, cached ? 1 : 0, now, row.id());
+                        + "content_sha = ?, updated_at = ? WHERE id = ?",
+                resultJson, rawBody, inputTokens, outputTokens, elapsedMs, cached ? 1 : 0, contentSha, now, row.id());
         if (!cached) {
             jdbc.update("INSERT INTO analysis_cache(cache_key, result_json, created_at) VALUES (?, ?, ?) "
                     + "ON CONFLICT(cache_key) DO NOTHING", row.cacheKey(), resultJson, now);
@@ -430,15 +533,17 @@ public class AnalysisService {
         return jdbc.queryForObject("SELECT owner_id FROM books WHERE id = ?", String.class, bookId);
     }
 
-    private static String cacheKey(String content, String model) {
+    public static String sha(String value) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest((content + "|" + AnalysisPrompts.CHAPTER_VERSION + "|" + model
-                    + "|chapter-analysis").getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException(exception);
         }
+    }
+
+    private static String cacheKey(String content, String model) {
+        return sha(content + "|" + AnalysisPrompts.CHAPTER_VERSION + "|" + model + "|chapter-analysis");
     }
 
     private static double round(double value) {
@@ -478,6 +583,11 @@ public class AnalysisService {
                              int attempts, boolean cached, String cacheKey, String error, int inputTokens,
                              int outputTokens, long elapsedMs, boolean hasResult) { }
 
-    public record ChapterResult(String chapterId, String taskId, String promptVersion, JsonNode result,
-                                String updatedAt) { }
+    private record AiResult(String id, String taskId, String resultJson, String updatedAt, String contentSha) { }
+
+    private record EditRow(String resultJson, String baseContentSha, String editedAt) { }
+
+    public record ChapterView(String chapterId, String taskId, String promptVersion, JsonNode result, String source,
+                              boolean stale, String updatedAt, String editedAt, JsonNode aiResult,
+                              String contentSha) { }
 }

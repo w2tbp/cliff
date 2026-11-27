@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import AnalysisEditDialog from "./AnalysisEditDialog.vue";
+import KnowledgePanel from "./KnowledgePanel.vue";
 import {
   ApiError,
   request,
@@ -46,6 +48,8 @@ const analysisRows = ref<AnalysisChapterRow[]>([]);
 const estimate = ref<AnalysisEstimate | null>(null);
 const budgetInput = ref<string | number>("");
 const chapterAnalysis = ref<ChapterAnalysis | null>(null);
+const editView = ref<ChapterAnalysis | null>(null);
+const knowledgePanel = ref<InstanceType<typeof KnowledgePanel>>();
 const suggestions = ref<SplitSuggestion | null>(null);
 let pollTimer: number | undefined;
 
@@ -502,6 +506,28 @@ function openEvidence(item: { evidence?: { start: number; end: number } }) {
   );
 }
 
+async function revertEdit() {
+  if (!current.value) return;
+  await run(async () => {
+    await request(
+      `/books/${props.book.id}/analysis/chapters/${current.value!.chapter.id}/edit`,
+      { method: "DELETE" },
+    );
+    notice.value = "已回退到 AI 原版结果";
+    await loadChapterAnalysis();
+  });
+}
+
+function onEditSaved(view: ChapterAnalysis) {
+  chapterAnalysis.value = view;
+  editView.value = null;
+  notice.value = "校正已保存，AI 原版保留可回退";
+}
+
+function locateFromKnowledge(chapterId: string, start: number, end: number) {
+  void openChapter(chapterId, start, end - start);
+}
+
 watch(
   () => current.value?.chapter.id,
   () => void loadChapterAnalysis(),
@@ -713,6 +739,9 @@ load();
             @click="toggleAnalysis"
           >
             AI 拆解
+          </button>
+          <button class="secondary-button" @click="knowledgePanel?.open()">
+            知识库
           </button>
           <button class="text-button" :disabled="busy" @click="doSplit(true)">
             重新切分
@@ -988,6 +1017,33 @@ load();
           <section v-if="current" class="chapter-analysis">
             <template v-if="chapterAnalysis">
               <h4>{{ current.chapter.title }}</h4>
+              <p class="analysis-meta">
+                <span
+                  class="badge"
+                  :class="{ ok: chapterAnalysis.source === 'user' }"
+                  >{{
+                    chapterAnalysis.source === "user" ? "人工校正" : "AI 原版"
+                  }}</span
+                >
+                <span v-if="chapterAnalysis.stale" class="badge warn"
+                  >待更新：章节文本已变化</span
+                >
+                <button
+                  class="text-button"
+                  :disabled="busy"
+                  @click="editView = chapterAnalysis"
+                >
+                  校正
+                </button>
+                <button
+                  v-if="chapterAnalysis.source === 'user'"
+                  class="text-button"
+                  :disabled="busy"
+                  @click="revertEdit"
+                >
+                  回退 AI 原版
+                </button>
+              </p>
               <p class="analysis-summary">
                 {{ chapterAnalysis.result.summary }}
               </p>
@@ -1085,6 +1141,18 @@ load();
         </aside>
       </div>
     </section>
+
+    <KnowledgePanel
+      ref="knowledgePanel"
+      :book-id="props.book.id"
+      @locate="locateFromKnowledge"
+    />
+    <AnalysisEditDialog
+      :book-id="props.book.id"
+      :view="editView"
+      @close="editView = null"
+      @saved="onEditSaved"
+    />
 
     <dialog ref="renameDialog" aria-labelledby="rename-title">
       <div class="dialog-heading">

@@ -2,17 +2,24 @@ package com.cliff.analysis;
 
 import com.cliff.auth.AccountService;
 import com.cliff.book.BookService;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -60,9 +67,21 @@ public class AnalysisController {
     }
 
     @GetMapping("/chapters/{chapterId}")
-    AnalysisService.ChapterResult chapterResult(Principal principal, @PathVariable UUID bookId,
-                                                @PathVariable String chapterId) {
-        return analysis.chapterResult(ownedBook(principal, bookId), chapterId);
+    AnalysisService.ChapterView chapterView(Principal principal, @PathVariable UUID bookId,
+                                            @PathVariable String chapterId) {
+        return analysis.chapterView(ownedBook(principal, bookId), chapterId);
+    }
+
+    @PutMapping("/chapters/{chapterId}/edit")
+    AnalysisService.ChapterView saveEdit(Principal principal, @PathVariable UUID bookId,
+                                         @PathVariable String chapterId, @Valid @RequestBody EditInput input) {
+        return analysis.saveEdit(ownedBook(principal, bookId), chapterId, input.result());
+    }
+
+    @DeleteMapping("/chapters/{chapterId}/edit")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteEdit(Principal principal, @PathVariable UUID bookId, @PathVariable String chapterId) {
+        analysis.deleteEdit(ownedBook(principal, bookId), chapterId);
     }
 
     private String ownedBook(Principal principal, UUID bookId) {
@@ -71,4 +90,6 @@ public class AnalysisController {
 
     public record StartInput(
             @DecimalMin(value = "0.0", inclusive = false) @DecimalMax("10000.0") Double budget) { }
+
+    public record EditInput(@NotNull JsonNode result) { }
 }

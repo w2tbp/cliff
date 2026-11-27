@@ -11,4 +11,7 @@
     <changeSet id="003-model" author="cliff">
         <sqlFile path="003-model.sql" relativeToChangelogFile="true" encoding="UTF-8"/>
     </changeSet>
+    <changeSet id="004-knowledge" author="cliff">
+        <sqlFile path="004-knowledge.sql" relativeToChangelogFile="true" encoding="UTF-8"/>
+    </changeSet>
 </databaseChangeLog>

@@ -372,10 +372,10 @@ onMounted(initialize);
         </button>
       </div>
       <section class="milestone-note">
-        <span class="phase-label">M3 · 模型接入与拆解任务</span>
+        <span class="phase-label">M4 · 知识库与校正</span>
         <p>
-          支持 BYOK 模型设置、章节级 AI
-          拆解、预算控制与证据定位；人物与伏笔知识库将在后续阶段接入。
+          支持人物与伏笔知识库、全字段校正与 AI
+          原版回退；章节文本变化后结果标记待更新，重跑或再校正后消除。
         </p>
       </section>
       <div class="library-toolbar">

@@ -85,6 +85,8 @@ public class ChapterService {
         String text = texts.readWorking(bookId);
         Chapter first = selected.get(0);
         Chapter last = selected.get(selected.size() - 1);
+        validateRange(first, text);
+        validateRange(last, text);
         int count = ImportService.countCharacters(text.substring(first.startOffset(), last.endOffset()));
         jdbc.update("UPDATE chapters SET end_offset = ?, char_count = ?, confidence = 'manual', abnormal = ?, "
                         + "updated_at = ? WHERE id = ?",
@@ -152,6 +154,31 @@ public class ChapterService {
             jdbc.update("UPDATE chapters SET position = ?, updated_at = ? WHERE id = ? AND book_id = ?",
                     position++, Instant.now().toString(), id, bookId);
         }
+        List<Chapter> ordered = list(bookId);
+        String text = texts.readWorking(bookId);
+        List<Chapter> byOffset = new ArrayList<>(ordered);
+        byOffset.sort(Comparator.comparingInt(Chapter::startOffset));
+        int cursor = 0;
+        for (Chapter chapter : byOffset) {
+            if (chapter.startOffset() != cursor) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "TEXT_OUT_OF_SYNC", "章节边界与原文不一致，请重新切分");
+            }
+            cursor = chapter.endOffset();
+        }
+        if (cursor != text.length()) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "TEXT_OUT_OF_SYNC", "章节边界与原文不一致，请重新切分");
+        }
+        StringBuilder moved = new StringBuilder(text.length());
+        int offset = 0;
+        String now = Instant.now().toString();
+        for (Chapter chapter : ordered) {
+            String span = text.substring(chapter.startOffset(), chapter.endOffset());
+            moved.append(span);
+            jdbc.update("UPDATE chapters SET start_offset = ?, end_offset = ?, updated_at = ? WHERE id = ?",
+                    offset, offset + span.length(), now, chapter.id());
+            offset += span.length();
+        }
+        texts.writeWorking(bookId, moved.toString());
         return list(bookId);
     }
 
@@ -229,7 +256,7 @@ public class ChapterService {
         }
     }
 
-    private static String abnormalFor(int count) {
+    static String abnormalFor(int count) {
         return count < SplitService.MIN_CHAPTER_CHARACTERS ? "TOO_SHORT"
                 : count > SplitService.MAX_CHAPTER_CHARACTERS ? "TOO_LONG" : "";
     }

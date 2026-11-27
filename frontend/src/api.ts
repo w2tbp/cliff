@@ -148,6 +148,50 @@ export interface ChapterAnalysis {
   taskId: string;
   promptVersion: string;
   result: ChapterAnalysisResult;
+  source: "ai" | "user";
+  stale: boolean;
+  updatedAt: string | null;
+  editedAt: string | null;
+  aiResult: ChapterAnalysisResult | null;
+  contentSha: string;
+}
+export interface CharacterAppearance {
+  chapterId: string;
+  position: number;
+  title: string;
+  note: string;
+  quote: string;
+  evidence: Evidence | null;
+  unsupported: boolean;
+  stale: boolean;
+}
+export interface CharacterCard {
+  id: string;
+  name: string;
+  aliases: string[];
+  identity: string;
+  userConfirmed: boolean;
+  firstAppearance: CharacterAppearance | null;
+  lastAppearance: CharacterAppearance | null;
+  appearances: CharacterAppearance[];
+  stale: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface Foreshadow {
+  id: string;
+  chapterId: string | null;
+  chapterTitle: string;
+  position: number;
+  content: string;
+  quote: string;
+  evidence: Evidence | null;
+  unsupported: boolean;
+  strength: number;
+  status: "suspected" | "confirmed" | "rejected";
+  origin: "model" | "user";
+  stale: boolean;
+  createdAt: string;
   updatedAt: string;
 }
 export interface SplitSuggestion {
