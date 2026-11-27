@@ -1,7 +1,12 @@
 package com.cliff.book;
 
+import com.cliff.storage.PrivateStorage;
 import com.cliff.web.ApiException;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -18,9 +23,11 @@ public class BookService {
             row.getString("id"), row.getString("title"), row.getString("author"), row.getString("created_at"),
             row.getInt("has_source") == 0 ? "empty" : row.getInt("chapter_count") == 0 ? "imported" : "ready");
     private final JdbcTemplate jdbc;
+    private final PrivateStorage storage;
 
-    public BookService(JdbcTemplate jdbc) {
+    public BookService(JdbcTemplate jdbc, PrivateStorage storage) {
         this.jdbc = jdbc;
+        this.storage = storage;
     }
 
     public List<Book> list(String ownerId) {
@@ -41,6 +48,23 @@ public class BookService {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "无权访问这本书");
         }
         throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "书籍不存在");
+    }
+
+    public void delete(String ownerId, UUID id) {
+        get(ownerId, id);
+        List<String> cacheKeys = jdbc.queryForList("SELECT cache_key FROM chapter_analyses WHERE book_id = ?",
+                String.class, id.toString());
+        jdbc.update("DELETE FROM books WHERE id = ?", id.toString());
+        for (String key : cacheKeys) {
+            jdbc.update("DELETE FROM analysis_cache WHERE cache_key = ?", key);
+        }
+        Path directory = storage.originalsDirectory().resolve("texts").resolve(id.toString());
+        if (!Files.exists(directory)) return;
+        try (var paths = Files.walk(directory)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+        } catch (IOException exception) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "BOOK_DELETE_FAILED", "书籍文件清理失败");
+        }
     }
 
     public record Book(String id, String title, String author, String createdAt, String status) { }

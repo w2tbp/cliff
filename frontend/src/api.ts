@@ -263,3 +263,76 @@ export async function request<T>(
     ? (undefined as T)
     : (response.json() as Promise<T>);
 }
+
+export interface ReportRef {
+  chapterId: string;
+  chapterTitle: string;
+}
+
+export interface ReportConclusion {
+  text: string;
+  refs: ReportRef[];
+}
+
+export interface ReportStage {
+  index: number;
+  fromPosition: number;
+  toPosition: number;
+  chapterIds: string[];
+  summary: string;
+}
+
+export interface ReportCharacter {
+  name: string;
+  aliases: string[];
+  identity: string;
+  appearances: number;
+  firstChapter: string;
+  userConfirmed: boolean;
+}
+
+export interface ReportEvent {
+  chapterId: string;
+  chapterTitle: string;
+  position: number;
+  content: string;
+  quote: string;
+}
+
+export interface ReportForeshadow {
+  id: string;
+  chapterId: string | null;
+  chapterTitle: string;
+  content: string;
+  strength: number;
+  quote: string | null;
+}
+
+export interface ReportChapterRow {
+  chapterId: string;
+  position: number;
+  title: string;
+  charCount: number;
+  function: string | null;
+  hookStrength: number | null;
+  source: "ai" | "user" | null;
+  stale: boolean;
+  analyzed: boolean;
+}
+
+export interface ReportView {
+  bookId: string;
+  title: string;
+  author: string;
+  generatedAt: string;
+  synopsis: string;
+  stages: ReportStage[];
+  characters: ReportCharacter[];
+  mainEvents: ReportEvent[];
+  foreshadows: ReportForeshadow[];
+  chapterTable: ReportChapterRow[];
+  conclusions: ReportConclusion[];
+  analyzedCount: number;
+  staleCount: number;
+  editedAt: string | null;
+}

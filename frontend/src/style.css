@@ -1481,3 +1481,45 @@ mark {
     grid-template-columns: 1fr;
   }
 }
+
+.report-dialog {
+  width: min(860px, calc(100vw - 48px));
+  max-height: calc(100vh - 60px);
+  overflow-y: auto;
+}
+.report-body {
+  display: grid;
+  gap: 18px;
+  max-height: 62vh;
+  overflow: auto;
+  padding-right: 6px;
+}
+.report-body h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.report-body textarea {
+  width: 100%;
+  font: inherit;
+}
+.report-stage h4 {
+  margin: 10px 0 4px;
+  font-size: 13px;
+  color: var(--muted, #6b6b6b);
+}
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.report-table th,
+.report-table td {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  padding: 6px 8px;
+  text-align: left;
+}
+.report-conclusions {
+  display: grid;
+  gap: 10px;
+  padding-left: 20px;
+}

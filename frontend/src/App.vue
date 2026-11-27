@@ -372,10 +372,10 @@ onMounted(initialize);
         </button>
       </div>
       <section class="milestone-note">
-        <span class="phase-label">M4 · 知识库与校正</span>
+        <span class="phase-label">M5 · 报告与导出</span>
         <p>
-          支持人物与伏笔知识库、全字段校正与 AI
-          原版回退；章节文本变化后结果标记待更新，重跑或再校正后消除。
+          全书报告基于有效结果聚合，可编辑、可导出 Markdown 与
+          JSON；书籍可彻底删除，备份可用恢复脚本还原。
         </p>
       </section>
       <div class="library-toolbar">

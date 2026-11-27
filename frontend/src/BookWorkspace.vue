@@ -2,6 +2,7 @@
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import AnalysisEditDialog from "./AnalysisEditDialog.vue";
 import KnowledgePanel from "./KnowledgePanel.vue";
+import ReportPanel from "./ReportPanel.vue";
 import {
   ApiError,
   request,
@@ -50,6 +51,7 @@ const budgetInput = ref<string | number>("");
 const chapterAnalysis = ref<ChapterAnalysis | null>(null);
 const editView = ref<ChapterAnalysis | null>(null);
 const knowledgePanel = ref<InstanceType<typeof KnowledgePanel>>();
+const reportPanel = ref<InstanceType<typeof ReportPanel>>();
 const suggestions = ref<SplitSuggestion | null>(null);
 let pollTimer: number | undefined;
 
@@ -528,6 +530,26 @@ function locateFromKnowledge(chapterId: string, start: number, end: number) {
   void openChapter(chapterId, start, end - start);
 }
 
+async function deleteBook() {
+  if (busy.value) return;
+  if (
+    !window.confirm(
+      `删除《${props.book.title}》会同时删除原文、分析结果与知识库，且不可恢复，确定继续？`,
+    )
+  )
+    return;
+  busy.value = true;
+  error.value = "";
+  try {
+    await request(`/books/${props.book.id}`, { method: "DELETE" });
+    emit("back");
+  } catch (cause) {
+    report(cause);
+  } finally {
+    busy.value = false;
+  }
+}
+
 watch(
   () => current.value?.chapter.id,
   () => void loadChapterAnalysis(),
@@ -551,6 +573,9 @@ load();
           >
         </p>
       </div>
+      <button class="text-button" :disabled="busy" @click="deleteBook">
+        删除书籍
+      </button>
     </div>
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>
     <p v-if="notice" class="success-message" role="status">{{ notice }}</p>
@@ -742,6 +767,9 @@ load();
           </button>
           <button class="secondary-button" @click="knowledgePanel?.open()">
             知识库
+          </button>
+          <button class="secondary-button" @click="reportPanel?.open()">
+            报告与导出
           </button>
           <button class="text-button" :disabled="busy" @click="doSplit(true)">
             重新切分
@@ -1146,6 +1174,11 @@ load();
       ref="knowledgePanel"
       :book-id="props.book.id"
       @locate="locateFromKnowledge"
+    />
+    <ReportPanel
+      ref="reportPanel"
+      :book-id="props.book.id"
+      @locate="(id: string) => void openChapter(id)"
     />
     <AnalysisEditDialog
       :book-id="props.book.id"

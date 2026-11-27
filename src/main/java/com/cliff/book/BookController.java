@@ -9,6 +9,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,6 +43,12 @@ public class BookController {
     @GetMapping("/{id}")
     BookService.Book get(Principal principal, @PathVariable UUID id) {
         return books.get(accounts.byUsername(principal.getName()).id(), id);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(Principal principal, @PathVariable UUID id) {
+        books.delete(accounts.byUsername(principal.getName()).id(), id);
     }
 
     public record CreateBook(@NotBlank @Size(max = 120) String title,
