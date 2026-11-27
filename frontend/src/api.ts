@@ -7,6 +7,50 @@ export interface Book {
   title: string;
   author: string;
   createdAt: string;
+  status: "empty" | "imported" | "ready";
+}
+export interface Source {
+  id: string;
+  bookId: string;
+  filename: string;
+  encoding: string;
+  byteSize: number;
+  charCount: number;
+  cleaned: boolean;
+  split: boolean;
+  createdAt: string;
+  preview: string;
+}
+export interface Chapter {
+  id: string;
+  title: string;
+  position: number;
+  startOffset: number;
+  endOffset: number;
+  charCount: number;
+  confidence: "high" | "medium" | "low" | "manual";
+  abnormal: "" | "TOO_SHORT" | "TOO_LONG";
+  updatedAt: string;
+}
+export interface ChapterContent {
+  chapter: Chapter;
+  content: string;
+}
+export interface CleaningPreview {
+  rules: { id: string; description: string }[];
+  matches: { line: number; offset: number; text: string; ruleId: string }[];
+}
+export interface SearchResult {
+  query: string;
+  total: number;
+  hits: {
+    chapterId: string;
+    chapterTitle: string;
+    offset: number;
+    snippet: string;
+    matchStart: number;
+    matchEnd: number;
+  }[];
 }
 
 export class ApiError extends Error {
@@ -31,7 +75,8 @@ export async function request<T>(
   csrfRetried = false,
 ): Promise<T> {
   const headers = new Headers(options.headers);
-  if (options.body) headers.set("Content-Type", "application/json");
+  if (options.body && !(options.body instanceof FormData))
+    headers.set("Content-Type", "application/json");
   if (options.method && options.method !== "GET") {
     if (!csrf) await refreshCsrf();
     headers.set(csrf!.headerName, csrf!.token);
@@ -52,7 +97,11 @@ export async function request<T>(
       code?: string;
       message?: string;
     };
-    if (response.status === 403 && error.code === "CSRF_INVALID" && !csrfRetried) {
+    if (
+      response.status === 403 &&
+      error.code === "CSRF_INVALID" &&
+      !csrfRetried
+    ) {
       await refreshCsrf();
       return request<T>(path, options, true);
     }

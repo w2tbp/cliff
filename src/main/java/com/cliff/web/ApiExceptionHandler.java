@@ -9,6 +9,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
@@ -24,6 +25,12 @@ public class ApiExceptionHandler {
             MethodArgumentTypeMismatchException.class})
     ResponseEntity<ApiError> invalid(Exception exception) {
         return ResponseEntity.badRequest().body(new ApiError("INVALID_INPUT", "输入不符合要求，请检查后重试"));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiError> tooLarge() {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(new ApiError("FILE_TOO_LARGE", "文件超过 20 MiB 上限"));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

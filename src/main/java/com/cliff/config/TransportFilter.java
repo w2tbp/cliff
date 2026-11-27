@@ -33,7 +33,9 @@ public class TransportFilter extends OncePerRequestFilter {
             ApiError.write(mapper, response, 403, "LOCAL_ONLY", "开发模式仅允许本机访问");
             return;
         }
-        if (request.getContentLengthLong() > 16 * 1024) {
+        boolean importing = "POST".equals(request.getMethod()) && request.getRequestURI().endsWith("/import");
+        long limit = importing ? 21L * 1024 * 1024 : 16 * 1024;
+        if (request.getContentLengthLong() > limit) {
             ApiError.write(mapper, response, 413, "PAYLOAD_TOO_LARGE", "请求内容过大");
             return;
         }

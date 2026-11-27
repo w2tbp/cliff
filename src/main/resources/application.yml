@@ -11,6 +11,7 @@ server:
       max: 24
       min-spare: 2
     max-http-form-post-size: 16KB
+    max-swallow-size: 21MB
 spring:
   application:
     name: cliff
@@ -28,7 +29,9 @@ spring:
       cleanup-cron: '0 * * * * *'
   servlet:
     multipart:
-      enabled: false
+      enabled: true
+      max-file-size: 20MB
+      max-request-size: 21MB
   jackson:
     deserialization:
       fail-on-unknown-properties: true

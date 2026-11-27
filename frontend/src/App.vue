@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { ApiError, refreshCsrf, request, type Account, type Book } from "./api";
+import BookWorkspace from "./BookWorkspace.vue";
 
 const account = ref<Account | null>(null);
 let authEpoch = 0;
@@ -19,7 +20,11 @@ const title = ref("");
 const author = ref("");
 const selected = ref<Book | null>(null);
 const createDialog = ref<HTMLDialogElement>();
-const detailDialog = ref<HTMLDialogElement>();
+const statusLabels: Record<Book["status"], string> = {
+  empty: "待导入原文",
+  imported: "待切章",
+  ready: "可阅读",
+};
 const visibleBooks = computed(() =>
   books.value.filter((book) =>
     `${book.title} ${book.author}`
@@ -43,7 +48,6 @@ function clearAccount() {
   notice.value = "";
   mode.value = "login";
   createDialog.value?.close();
-  detailDialog.value?.close();
 }
 
 function report(cause: unknown) {
@@ -177,10 +181,32 @@ async function openBook(id: string) {
     const book = await request<Book>(`/books/${id}`);
     if (epoch !== authEpoch || !account.value) return;
     selected.value = book;
-    detailDialog.value?.showModal();
   } catch (cause) {
     if (epoch === authEpoch) report(cause);
   }
+}
+
+function backToLibrary() {
+  selected.value = null;
+  void refreshBooks();
+}
+
+async function refreshBooks() {
+  const epoch = authEpoch;
+  try {
+    const latest = await request<Book[]>("/books");
+    if (epoch === authEpoch && account.value) books.value = latest;
+  } catch (cause) {
+    if (epoch === authEpoch) report(cause);
+  }
+}
+
+function updateStatus(status: Book["status"]) {
+  if (!selected.value) return;
+  selected.value = { ...selected.value, status };
+  books.value = books.value.map((book) =>
+    book.id === selected.value!.id ? { ...book, status } : book,
+  );
 }
 
 onMounted(initialize);
@@ -316,6 +342,14 @@ onMounted(initialize);
       </section>
     </main>
 
+    <main v-else-if="selected" class="workspace">
+      <BookWorkspace
+        :book="selected"
+        @back="backToLibrary"
+        @status="updateStatus"
+      />
+    </main>
+
     <main v-else class="workspace">
       <div class="workspace-heading">
         <div>
@@ -330,9 +364,9 @@ onMounted(initialize);
         </button>
       </div>
       <section class="milestone-note">
-        <span class="phase-label">M1 · 工程底座</span>
+        <span class="phase-label">M2 · 导入与章节管理</span>
         <p>
-          账号与私有书库已就绪。当前可保存书籍信息；原文导入、切章和分析将在后续阶段接入。
+          支持原文导入、清洗预览、自动切章与人工校正、阅读和全文搜索；拆书分析将在后续阶段接入。
         </p>
       </section>
       <div class="library-toolbar">
@@ -378,7 +412,7 @@ onMounted(initialize);
             ><span class="cover-line"></span>
           </div>
           <div class="book-info">
-            <span class="book-status">待导入原文</span>
+            <span class="book-status">{{ statusLabels[book.status] }}</span>
             <h3>{{ book.title }}</h3>
             <p>
               {{ book.author || "作者未填写"
@@ -409,7 +443,7 @@ onMounted(initialize);
         </button>
       </div>
       <h2 id="create-title">为一本书留个位置</h2>
-      <p class="muted">先保存基本信息，原文导入将在 M2 开放。</p>
+      <p class="muted">先保存基本信息，创建后即可导入原文。</p>
       <form class="stack dialog-form" @submit.prevent="createBook">
         <label
           >书名<input
@@ -447,45 +481,6 @@ onMounted(initialize);
           </button>
         </div>
       </form>
-    </dialog>
-
-    <dialog ref="detailDialog" aria-labelledby="detail-title">
-      <template v-if="selected"
-        ><div class="dialog-heading">
-          <p class="eyebrow">BOOK DETAILS</p>
-          <button
-            class="close-button"
-            aria-label="关闭书籍详情"
-            @click="detailDialog?.close()"
-          >
-            ×
-          </button>
-        </div>
-        <h2 id="detail-title">{{ selected.title }}</h2>
-        <dl class="book-details">
-          <div>
-            <dt>作者</dt>
-            <dd>{{ selected.author || "未填写" }}</dd>
-          </div>
-          <div>
-            <dt>创建时间</dt>
-            <dd>{{ date(selected.createdAt) }}</dd>
-          </div>
-          <div>
-            <dt>当前状态</dt>
-            <dd>待导入原文</dd>
-          </div>
-        </dl>
-        <p class="detail-note">
-          书籍信息已持久保存。原文上传、章节管理与拆书分析尚未开放。
-        </p>
-        <button
-          class="primary-button full-width"
-          @click="detailDialog?.close()"
-        >
-          返回书库
-        </button></template
-      >
     </dialog>
   </div>
 </template>
