@@ -125,7 +125,7 @@ async function run(action: () => Promise<void>) {
 function pickedFile(): File | null {
   const file = fileInput.value?.files?.[0];
   if (!file) {
-    error.value = "请先选择 .txt 或 .md 文件";
+    error.value = "请先选择 .txt、.md 或 .epub 文件";
     return null;
   }
   return file;
@@ -142,7 +142,8 @@ async function doImport(replace: boolean) {
   await run(async () => {
     const form = new FormData();
     form.append("file", file);
-    if (encoding.value !== "auto") form.append("encoding", encoding.value);
+    if (encoding.value !== "auto" && !file.name.toLowerCase().endsWith(".epub"))
+      form.append("encoding", encoding.value);
     if (replace) form.append("replace", "true");
     source.value = await request<Source>(`/books/${props.book.id}/import`, {
       method: "POST",
@@ -585,10 +586,11 @@ load();
       <p class="eyebrow">IMPORT MANUSCRIPT</p>
       <h2>导入原文</h2>
       <p class="muted">
-        支持 .txt / .md，最大 20 MiB；自动识别 UTF-8 与 GBK/GB18030。
+        支持 .txt / .md / .epub，最大 20 MiB；文本自动识别 UTF-8 与
+        GBK/GB18030，EPUB 按 spine 顺序提取正文并跳过目录页。
       </p>
       <div class="import-controls">
-        <input ref="fileInput" type="file" accept=".txt,.md" :disabled="busy" />
+        <input ref="fileInput" type="file" accept=".txt,.md,.epub" :disabled="busy" />
         <label class="encoding-select"
           >编码<select v-model="encoding" :disabled="busy">
             <option value="auto">自动识别</option>
@@ -681,7 +683,7 @@ load();
             <input
               ref="fileInput"
               type="file"
-              accept=".txt,.md"
+              accept=".txt,.md,.epub"
               :disabled="busy"
             />
             <label class="encoding-select"

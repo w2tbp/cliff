@@ -47,8 +47,9 @@ public class ImportService {
     @Transactional
     public SourceView importFile(String bookId, String filename, byte[] bytes, String encoding, boolean replace) {
         String name = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
-        if (!name.endsWith(".txt") && !name.endsWith(".md")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_FILE", "仅支持 .txt 或 .md 文件");
+        boolean epub = name.endsWith(".epub");
+        if (!epub && !name.endsWith(".txt") && !name.endsWith(".md")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_FILE", "仅支持 .txt、.md 或 .epub 文件");
         }
         if (bytes.length == 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "EMPTY_FILE", "文件内容为空");
@@ -56,8 +57,8 @@ public class ImportService {
         if (bytes.length > MAX_FILE_BYTES) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "文件超过 20 MiB 上限");
         }
-        String charset = detectEncoding(bytes, encoding);
-        String text = normalize(decode(bytes, charset));
+        String charset = epub ? "UTF-8" : detectEncoding(bytes, encoding);
+        String text = normalize(epub ? EpubTextExtractor.extract(bytes) : decode(bytes, charset));
         if (text.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "EMPTY_FILE", "文件没有有效文本");
         }

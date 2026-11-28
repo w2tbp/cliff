@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -291,6 +292,120 @@ class ManuscriptIntegrationTest {
         assertThat(found.get("total").asInt()).isEqualTo(1);
         assertThat(found.get("hits").get(0).get("chapterTitle").asText()).isEqualTo("第777章 标题");
         assertThat(elapsedMillis).isLessThan(500);
+    }
+
+    @Test
+    void epubImportExtractsSpineTextAndSkipsNavigation() throws Exception {
+        var client = bootstrap("reader");
+        String bookId = json(client.post("/api/books", Map.of("title", "EPUB书", "author", ""))).get("id").asText();
+        byte[] epub = sampleEpub();
+        var imported = client.upload(bookId, "book.epub", epub, null, false, true);
+        assertThat(imported.statusCode()).isEqualTo(200);
+        assertThat(json(imported).get("encoding").asText()).isEqualTo("UTF-8");
+        assertThat(json(imported).get("filename").asText()).isEqualTo("book.epub");
+        String working = Files.readString(DATA.resolve("private/texts/" + bookId + "/working.txt"), StandardCharsets.UTF_8);
+        assertThat(working).startsWith("第一章 初见")
+                .contains("第二章 重逢").contains("第三章 渡口").contains("第四章 告别")
+                .doesNotContain("Table Of Contents").doesNotContain("color:red").doesNotContain("导航目录");
+        assertThat(working.indexOf("第二章 重逢")).isGreaterThan(working.indexOf("第一章 初见"));
+        assertThat(working.indexOf("第三章 渡口")).isGreaterThan(working.indexOf("第二章 重逢"));
+        assertThat(working.indexOf("第四章 告别")).isGreaterThan(working.indexOf("第三章 渡口"));
+        assertThat(working.split("第一章 初见", -1).length - 1).isEqualTo(1);
+        assertThat(Files.readAllBytes(DATA.resolve("private/texts/" + bookId + "/original.bin"))).isEqualTo(epub);
+        var split = json(client.post("/api/books/" + bookId + "/split", Map.of()));
+        assertThat(split.get("count").asInt()).isEqualTo(4);
+        assertThat(client.upload(bookId, "again.txt", sampleText().getBytes(StandardCharsets.UTF_8), null, true, true)
+                .statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void brokenEpubIsRejected() throws Exception {
+        var client = bootstrap("reader");
+        String bookId = json(client.post("/api/books", Map.of("title", "坏EPUB", "author", ""))).get("id").asText();
+        var notZip = client.upload(bookId, "bad.epub", "not a zip".getBytes(StandardCharsets.UTF_8), null, false, true);
+        assertThat(notZip.statusCode()).isEqualTo(400);
+        assertThat(json(notZip).get("code").asText()).isEqualTo("EPUB_INVALID");
+        byte[] noContainer = zip(Map.of("mimetype", "application/epub+zip".getBytes(StandardCharsets.UTF_8)));
+        var missing = client.upload(bookId, "bad.epub", noContainer, null, false, true);
+        assertThat(missing.statusCode()).isEqualTo(400);
+        assertThat(json(missing).get("code").asText()).isEqualTo("EPUB_INVALID");
+    }
+
+    private static byte[] sampleEpub() throws IOException {
+        String body = "翠翠在河边等船。".repeat(10);
+        String container = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                </container>
+                """;
+        String opf = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+                  <manifest>
+                    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+                    <item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="toc" href="toc.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="c2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="c3" href="text/ch3.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="c4" href="%E7%AC%AC%E5%9B%9B%E7%AB%A0.xhtml" media-type="application/xhtml+xml"/>
+                  </manifest>
+                  <spine>
+                    <itemref idref="cover" linear="no"/>
+                    <itemref idref="toc"/>
+                    <itemref idref="c1"/>
+                    <itemref idref="c2"/>
+                    <itemref idref="c3"/>
+                    <itemref idref="c4"/>
+                  </spine>
+                </package>
+                """;
+        String ch1 = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>第一章 初见</title>"
+                + "<style>p{color:red}</style></head><body><h1>第一章 初见</h1><p>" + body + "</p>"
+                + "<p>渡船来了。</p></body></html>";
+        String ch2 = "<?xml version=\"1.0\" encoding=\"GBK\"?>"
+                + "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>第二章 重逢</title></head>"
+                + "<body><h1>第二章 重逢</h1><p>" + body + "</p></body></html>";
+        String ch3 = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>Chapter 3</h1>"
+                + "<h1>第三章 渡口</h1><p>" + body + "</p></body></html>";
+        String ch4 = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>第四章 告别</h1><p>" + body
+                + "</p></body></html>";
+        String toc = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>Table Of Contents</p>"
+                + "<ul><li>第一章 初见</li><li>第二章 重逢</li><li>第三章 渡口</li><li>第四章 告别</li></ul></body></html>";
+        String nav = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><nav><p>导航目录</p>"
+                + "<ol><li>第一章 初见</li><li>第二章 重逢</li><li>第三章 渡口</li><li>第四章 告别</li></ol></nav></body></html>";
+        String cover = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>封面</p></body></html>";
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("mimetype", "application/epub+zip".getBytes(StandardCharsets.UTF_8));
+        files.put("META-INF/container.xml", container.getBytes(StandardCharsets.UTF_8));
+        files.put("OEBPS/content.opf", opf.getBytes(StandardCharsets.UTF_8));
+        files.put("OEBPS/nav.xhtml", nav.getBytes(StandardCharsets.UTF_8));
+        files.put("OEBPS/cover.xhtml", cover.getBytes(StandardCharsets.UTF_8));
+        files.put("OEBPS/toc.xhtml", toc.getBytes(StandardCharsets.UTF_8));
+        files.put("OEBPS/ch1.xhtml", ch1.getBytes(StandardCharsets.UTF_8));
+        files.put("OEBPS/ch2.xhtml", ch2.getBytes(Charset.forName("GBK")));
+        files.put("OEBPS/text/ch3.xhtml", ch3.getBytes(StandardCharsets.UTF_8));
+        files.put("OEBPS/第四章.xhtml", ch4.getBytes(StandardCharsets.UTF_8));
+        return zip(files);
+    }
+
+    private static byte[] zip(Map<String, byte[]> files) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(out, StandardCharsets.UTF_8)) {
+            for (var entry : files.entrySet()) {
+                zip.putNextEntry(new java.util.zip.ZipEntry(entry.getKey()));
+                zip.write(entry.getValue());
+                zip.closeEntry();
+            }
+        }
+        return out.toByteArray();
     }
 
     private Client bootstrap(String username) throws Exception {
