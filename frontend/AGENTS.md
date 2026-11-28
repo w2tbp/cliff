@@ -16,7 +16,7 @@
 
 ## 交互与显示
 
-- 破坏性操作（替换导入、删除书籍/章节）必须 window.confirm 二次确认。
+- 破坏性操作（替换导入、删除书籍/章节/档案、回退校正、清除 Key）必须用 `./confirm` 的 `askConfirm()` 二次确认，禁止 window.confirm（浏览器可能静默原生弹窗）。`ConfirmDialog` 已在 App.vue 挂载一次，文案需写明后果与是否可撤销。
 - 错误显示用后端 message（中文），不要自造错误文案覆盖服务端语义。
 - 未关联章节的条目：`chapterId && chapterTitle` 同时存在才可点击跳转，否则显示"未关联章节"纯文本。
 - 金额显示保留 4 位小数（元）；字数用 toLocaleString。

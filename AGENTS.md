@@ -6,7 +6,7 @@
 
 - 项目：Cliff · 拆书工作台——小说逆向工程私有 Web 工具。导入原著 → 清洗切章 → 大模型逐章拆解 → 人物/伏笔知识库 → 全书报告与导出。
 - 核心原则：AI 辅助而非代替用户判断；所有 AI 生成内容可编辑、可追溯（保留原文证据与 raw_response）；用户数据私有、可彻底删除；成本受控（BYOK、预算、确定性聚合优先）。
-- 进度：P0（M1–M5）已交付；当前进入第二阶段（P1），范围见 docs/PRD.md 第 6.1 节。
+- 进度：P0（M1–M5）已交付；v0.1 体验优化进行中，P1 需求收集中，范围见 docs/prd/02-范围与分期.md。
 
 ## 2. Tech Stack（不得擅自更换或新增）
 
@@ -104,7 +104,7 @@ docs/                         # 项目知识（见下方索引）
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/PRD.md](docs/PRD.md) | 产品需求、分期范围、已确认决策（需求权威来源） |
+| [docs/PRD.md](docs/PRD.md) | 需求索引与已确认决策（详细需求按主题在 docs/prd/，需求权威来源） |
 | [docs/architecture.md](docs/architecture.md) | 系统架构、模块职责、数据流、存储布局、安全架构 |
 | [docs/database.md](docs/database.md) | 表结构、迁移规则、关键语义 |
 | [docs/domain.md](docs/domain.md) | 业务概念、业务规则、范围边界 |
