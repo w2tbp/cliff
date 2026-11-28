@@ -200,6 +200,68 @@ export interface SplitSuggestion {
   outputTokens: number;
   cost: number;
 }
+export type StoryboardThread = "main" | "hidden" | "sub";
+export interface StoryboardTask {
+  id: string;
+  bookId: string;
+  status:
+    | "running"
+    | "completed"
+    | "failed"
+    | "cancelled"
+    | "interrupted"
+    | "budget_stopped";
+  model: string;
+  promptVersion: string;
+  budget: number | null;
+  estimate: number;
+  totalCalls: number;
+  doneCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cost: number;
+  error: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface StoryboardScene {
+  index: number;
+  title: string;
+  summary: string;
+  fromChapter: number;
+  toChapter: number;
+  firstChapterId: string | null;
+  thread: StoryboardThread;
+  conflict: string;
+  emotion: { from: string; to: string; trigger: string };
+}
+export interface StoryboardBoard {
+  taskId: string;
+  generatedAt: string;
+  model: string;
+  stale: boolean;
+  editedAt: string | null;
+  scenes: StoryboardScene[];
+}
+export interface StoryboardView {
+  task: StoryboardTask | null;
+  board: StoryboardBoard | null;
+  ready: boolean;
+  totalChapters: number;
+  analyzedChapters: number;
+  missingAnalyses: number;
+  staleAnalyses: number;
+  blockedReason: string;
+}
+export interface StoryboardEstimate {
+  chapters: number;
+  analyzedChapters: number;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cost: number;
+  model: string;
+}
 
 export class ApiError extends Error {
   constructor(

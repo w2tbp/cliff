@@ -6,7 +6,7 @@
 
 - Controller：Principal → `books.get(ownerId, bookId)` 归属校验 → Bean Validation → 调 Service；不写业务逻辑。
 - Service：业务与事务（@Transactional）；数据访问统一 JdbcTemplate + 手写 SQL（无 ORM，不要引入）。
-- 新代码按业务域进 com.cliff.{auth,book,manuscript,model,analysis,knowledge,report}；通用存储走 storage/PrivateStorage、TextStore。
+- 新代码按业务域进 com.cliff.{auth,book,manuscript,model,analysis,knowledge,storyboard,report}；通用存储走 storage/PrivateStorage、TextStore。
 - 配置属性集中在 CliffProperties（cliff.*），不擅自加配置项。
 
 ## Java 约定
@@ -26,9 +26,9 @@
 
 ## 模型调用
 
-- 一律走 DeepSeekClient + ModelEndpointGuard + AnalysisService 任务框架；禁止自建 HTTP 调模型。
-- 改 prompt 必须升 AnalysisPrompts 版本号；输出预算与 finish_reason=length 处理见 docs/ai-workflow.md。
-- 聚合类功能（knowledge/report）零模型调用。
+- 一律走 DeepSeekClient + ModelEndpointGuard；任务/预算/重试复用既有任务框架（逐章分析走 AnalysisService，故事板走 StoryboardService），禁止自建 HTTP 调模型。
+- 改 prompt 必须升版本号：AnalysisPrompts（逐章）或 StoryboardPrompts（故事板）；输出预算与 finish_reason=length 处理见 docs/ai-workflow.md。
+- 聚合类功能（knowledge/report）零模型调用；故事板是结构分析，有模型调用，不要按聚合处理。
 
 ## 测试
 

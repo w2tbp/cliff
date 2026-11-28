@@ -17,4 +17,7 @@
     <changeSet id="005-report" author="cliff">
         <sqlFile path="005-report.sql" relativeToChangelogFile="true" encoding="UTF-8"/>
     </changeSet>
+    <changeSet id="006-storyboard" author="cliff">
+        <sqlFile path="006-storyboard.sql" relativeToChangelogFile="true" encoding="UTF-8"/>
+    </changeSet>
 </databaseChangeLog>

@@ -6,7 +6,7 @@
 
 - Vue 3 `<script setup lang="ts">` + Vite；无 UI 框架、无 Pinia/Router——状态用组件内 ref/reactive，页面切换由 App.vue 条件渲染。沿用现状，不擅自引入库。
 - API 请求统一走 `src/api.ts` 的 `request<T>()`（自动带 CSRF、统一错误处理）；类型定义集中在 api.ts，与后端 record 字段一一对应。
-- 组件划分沿用现有粒度：BookWorkspace（导入/章节工作台）、KnowledgePanel、ReportPanel、ModelSettings、AnalysisEditDialog。新面板优先做成同级组件，不拆碎。
+- 组件划分沿用现有粒度：BookWorkspace（导入/章节工作台）、KnowledgePanel、ReportPanel、StoryboardPanel、ModelSettings、AnalysisEditDialog。新面板优先做成同级组件，不拆碎。
 
 ## TypeScript
 

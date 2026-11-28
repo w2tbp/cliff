@@ -1,6 +1,6 @@
 # 数据库设计
 
-SQLite 单文件（`data-dir/cliff.db`），Spring JdbcTemplate 直接 SQL，无 ORM。迁移用 **Liquibase**：`src/main/resources/db/changelog.xml` + 编号 SQL 文件（001–005）。
+SQLite 单文件（`data-dir/cliff.db`），Spring JdbcTemplate 直接 SQL，无 ORM。迁移用 **Liquibase**：`src/main/resources/db/changelog.xml` + 编号 SQL 文件（001–006）。
 
 ## 迁移规则
 
@@ -49,10 +49,19 @@ SQLite 单文件（`data-dir/cliff.db`），Spring JdbcTemplate 直接 SQL，无
 | --- | --- |
 | report_edits | book_id 主键；result_json（整份报告覆盖式编辑）、edited_at |
 
+### 故事板（006）
+
+| 表 | 说明 |
+| --- | --- |
+| storyboard_tasks | book_id/owner_id 级联；status、model、prompt_version、estimate、budget（可空）、total/done_calls、input/output_tokens、cost、source_sha、result_json（场景数组）、raw_response（各次调用原文数组）、error |
+| storyboard_edits | book_id 主键（每书一条覆盖式校正）；base_task_id（校正所基于的任务）、result_json、edited_at |
+
 ## 关键语义（改代码前必读）
 
 - **chapter_id 无外键是刻意设计**：章节可被删除/重切，下游分析与知识库条目保留，按"未关联章节"展示（显示层判断 chapterId 与 chapterTitle 同时存在）。不要"修复"成外键级联。
 - **清洗 apply**：`DELETE chapters WHERE book_id` + `sources.split_at=NULL`；分析/知识库行不受影响（成为未关联条目）。
 - **有效结果** = chapter_analysis_edits.result_json 优先，否则 chapter_analyses.result_json；知识库与报告只读有效结果。
 - **失效传播**：章节原文变化 → content_sha 变化 → cache_key 失配 → 重新分析；编辑基线（base_content_sha）失配时提示冲突。
+- **故事板过期**：storyboard_tasks.source_sha 是"章节 id + 有效拆解结果"的拼接签名；章节或拆解变化即失配 → 看板标记过期，不自动重算。
+- **故事板校正**：storyboard_edits 存整份结果并以 base_task_id 绑定生成任务；重新生成后旧校正不再套用（提示失效），删除该行即恢复自动标注。
 - 删书：BookService 级联删行 + 按 cache_key 清 analysis_cache + 删 texts 目录。

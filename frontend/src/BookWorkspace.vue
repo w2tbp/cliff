@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import AnalysisEditDialog from "./AnalysisEditDialog.vue";
 import KnowledgePanel from "./KnowledgePanel.vue";
 import ReportPanel from "./ReportPanel.vue";
+import StoryboardPanel from "./StoryboardPanel.vue";
 import StrengthMeter from "./StrengthMeter.vue";
 import { askConfirm } from "./confirm";
 import {
@@ -56,6 +57,7 @@ const chapterAnalysis = ref<ChapterAnalysis | null>(null);
 const editView = ref<ChapterAnalysis | null>(null);
 const knowledgePanel = ref<InstanceType<typeof KnowledgePanel>>();
 const reportPanel = ref<InstanceType<typeof ReportPanel>>();
+const storyboardPanel = ref<InstanceType<typeof StoryboardPanel>>();
 const analysisPanel = ref<HTMLElement>();
 const suggestions = ref<SplitSuggestion | null>(null);
 let pollTimer: number | undefined;
@@ -878,6 +880,9 @@ load();
           <button class="secondary-button" @click="knowledgePanel?.open()">
             知识库
           </button>
+          <button class="secondary-button" @click="storyboardPanel?.open()">
+            故事板
+          </button>
           <button class="secondary-button" @click="reportPanel?.open()">
             报告与导出
           </button>
@@ -1405,6 +1410,12 @@ load();
     <ReportPanel
       ref="reportPanel"
       :book-id="props.book.id"
+      @locate="(id: string) => void openChapter(id)"
+    />
+    <StoryboardPanel
+      ref="storyboardPanel"
+      :book-id="props.book.id"
+      :book-title="props.book.title"
       @locate="(id: string) => void openChapter(id)"
     />
     <AnalysisEditDialog

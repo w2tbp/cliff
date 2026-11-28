@@ -26,7 +26,7 @@ Service（任务/预算/缓存）
 
 ## Prompt 规范
 
-- 系统 prompt 集中在 AnalysisPrompts，带版本号（CHAPTER_VERSION="chapter-v1"）。
+- 系统 prompt 集中在 AnalysisPrompts，带版本号（CHAPTER_VERSION="chapter-v1"）；故事板 prompt 在 StoryboardPrompts（storyboard-scene-v1 / storyboard-thread-v1，PROMPT_VERSION 为两者拼接）。
 - **改 prompt 必须升版本**：cache_key = sha(章节原文) + prompt 版本，不升版本则旧缓存不失效。
 - 输出契约：只输出一个 JSON 对象；字段名固定；描述用中文；quote 必须原文逐字 ≤50 字；claimType 不得把推断标 fact；不得虚构原文不存在的人物/事件/地点。
 - 枚举变更（如 function 六选一）= 契约变更，必须升版本并同步校验器与前端类型。
@@ -34,7 +34,8 @@ Service（任务/预算/缓存）
 ## 输出校验与修复
 
 - 服务端校验在 AnalysisService.validate：JSON 结构 + ChapterAnalysis 上的 Bean Validation + quote 原文逐字比对；前端 TS 类型不代替服务端校验。
-- 校验失败把错误明细回传模型修复，≤2 次；仍失败则该章标记 failed，可重试。
+- 故事板校验（StoryboardService）：场景必须连续覆盖本次全部章节、首尾落在范围内、相邻场景不留空章、fromChapter≤toChapter；线索数组长度等于场景数且只能为 main/hidden/sub。
+- 校验失败把错误明细回传模型修复，≤2 次；仍失败则该章（故事板为该次调用）标记失败，可重试。
 - quote 校验：必须在章节原文中逐字存在。
 
 ## 预算与推理模型陷阱
@@ -49,6 +50,7 @@ Service（任务/预算/缓存）
 - 保留原始输入与 raw_response，保证可追溯。
 - AI 结果与人工校正分层存储；用户确认前不覆盖已有内容。
 - 长文本按章分段处理（章节是天然分段单元）；跨章聚合优先确定性计算，确需模型时走任务框架。
+- 故事板（P1）是跨章结构分析：输入为有效章节拆解（摘要/事件/冲突/情绪/钩子），不重读原文；每个 20 章块一次场景切分调用，最后全书一次线索标注调用，预估调用数 = 块数 + 1。
 - 聚合类功能（知识库、报告、曲线）零新增模型调用。
 
 ## P1 新增分析器检查清单

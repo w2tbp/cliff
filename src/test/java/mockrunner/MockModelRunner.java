@@ -29,7 +29,10 @@ public final class MockModelRunner {
             String user = request.path("messages").path(1).path("content").asText();
             String content;
             try {
-                content = system.contains("切章器") ? splitReply(user) : analysisReply(user);
+                if (system.contains("切章器")) content = splitReply(user);
+                else if (system.contains("场景") && system.contains("continuesPrevious")) content = sceneReply(user);
+                else if (system.contains("剧情线")) content = threadReply(user);
+                else content = analysisReply(user);
             } catch (Exception exception) {
                 exchange.sendResponseHeaders(500, 0);
                 exchange.close();
@@ -81,6 +84,39 @@ public final class MockModelRunner {
         root.putNull("conflict");
         root.putObject("emotion").put("from", "平静").put("to", "期待").put("trigger", "事件").put("quote", quote);
         root.putObject("hook").put("content", "悬念留下").put("strength", 3).put("quote", quote);
+        return MAPPER.writeValueAsString(root);
+    }
+
+    private static String sceneReply(String user) throws Exception {
+        List<Integer> positions = new java.util.ArrayList<>();
+        var matcher = java.util.regex.Pattern.compile("【第(\\d+)章】").matcher(user);
+        while (matcher.find()) positions.add(Integer.parseInt(matcher.group(1)));
+        boolean continuesPrevious = user.contains("上一段最后一个场景");
+        ObjectNode root = MAPPER.createObjectNode();
+        ArrayNode scenes = root.putArray("scenes");
+        for (int index = 0; index < positions.size(); index += 2) {
+            int from = positions.get(index);
+            int to = index + 1 < positions.size() ? positions.get(index + 1) : from;
+            ObjectNode scene = scenes.addObject();
+            scene.put("title", "场景" + (index / 2 + 1));
+            scene.put("summary", "第" + from + "章目标确立，第" + to + "章冲突升级并留下转折。");
+            scene.put("fromChapter", from);
+            scene.put("toChapter", to);
+            scene.put("conflict", "主角目标与外部阻力正面碰撞");
+            scene.putObject("emotion").put("from", "平静").put("to", "紧张").put("trigger", "冲突升级");
+            scene.put("continuesPrevious", continuesPrevious && index == 0);
+        }
+        return MAPPER.writeValueAsString(root);
+    }
+
+    private static String threadReply(String user) throws Exception {
+        int count = 0;
+        var matcher = java.util.regex.Pattern.compile("S\\d+（").matcher(user);
+        while (matcher.find()) count++;
+        String[] pool = {"main", "hidden", "sub"};
+        ObjectNode root = MAPPER.createObjectNode();
+        ArrayNode threads = root.putArray("threads");
+        for (int index = 0; index < count; index++) threads.add(pool[index % pool.length]);
         return MAPPER.writeValueAsString(root);
     }
 

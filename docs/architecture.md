@@ -26,6 +26,7 @@ Spring Boot (:8080)
 | model | BYOK 模型设置、Key 加密、SSRF 防护、DeepSeek 调用 | ModelSettingsService、ModelEndpointGuard、DeepSeekClient |
 | analysis | 持久分析任务、预算、缓存、结构化校验与修复、章节校正 | AnalysisService、AnalysisPrompts、ChapterAnalysis |
 | knowledge | 人物/伏笔聚合与管理（确定性，零模型调用） | KnowledgeService |
+| storyboard | 故事板生成：基于章节拆解的场景切分与线索标注（独立任务） | StoryboardService、StoryboardPrompts |
 | report | 全书报告聚合、编辑、Markdown/JSON 导出 | ReportService、ExportService |
 | storage | 私有目录与数据库路径 | PrivateStorage |
 | web | 统一错误格式、健康检查 | ApiException、ApiExceptionHandler |
@@ -39,8 +40,9 @@ Spring Boot (:8080)
 2. **清洗**：规则预览 → 用户确认行号 → 重写 working.txt；**清洗会删除全部 chapters 并置 split_at=NULL**。
 3. **切章**：规则引擎（SplitService）产出 chapters 行（start_offset/end_offset 指向 working.txt）；模型兜底（SplitSuggestionService）只产建议，用户应用后才落库。章节正文 = working.txt 按偏移 substring，不单独存正文。
 4. **分析**：AnalysisService 建持久任务 → 逐章调 DeepSeekClient → JSON 校验（失败回传修复 ≤2 次）→ chapter_analyses 落库（含 raw_response）；cache_key = sha(章节原文) + prompt 版本，命中 analysis_cache 则跳过调用。
-5. **知识库/报告**：从"有效结果"（chapter_analysis_edits 优先于 AI 结果）确定性聚合，**不调模型**。
-6. **删除书籍**：级联删行 + 清 analysis_cache + 删 texts 目录。
+5. **故事板**：StoryboardService 只读有效章节拆解（不读原文）→ 按 20 章分块做场景切分（跨块续接场景由服务端合并）→ 全书一次线索标注（main/hidden/sub）→ storyboard_tasks 落库；人工线索校正存 storyboard_edits，按首次出现章号关联回章节。
+6. **知识库/报告**：从"有效结果"（chapter_analysis_edits 优先于 AI 结果）确定性聚合，**不调模型**。
+7. **删除书籍**：级联删行 + 清 analysis_cache + 删 texts 目录。
 
 ## 分析任务框架（新分析器必须复用）
 
@@ -49,6 +51,7 @@ Spring Boot (:8080)
 - 每章留档 raw_response、attempts、elapsed_ms；网络错误重试 NETWORK_ATTEMPTS=3。
 - 输出预算 MAX_OUTPUT_TOKENS=16384（推理模型 reasoning_tokens 计入 max_tokens，见 docs/ai-workflow.md）。
 - prompt 版本化（AnalysisPrompts.CHAPTER_VERSION），改 prompt 必须升版本使缓存失效。
+- 故事板使用独立任务表（storyboard_tasks，粒度=块/次调用而非按章），复用预算、取消、网络重试、修复重试与 raw 留档约定（StoryboardService）。
 
 ## 存储布局（cliff.data-dir）
 
