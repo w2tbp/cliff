@@ -1,89 +1,114 @@
-# AGENTS.md — Cliff 拆书系统开发指引
+# AGENTS.md — Cliff 项目规则入口
 
-本文件面向在本仓库工作的 AI 代理与新加入的开发者。先读本文件，再动代码。
+本文件是 AI 编程助手在本仓库工作的**规则入口与索引**：只放"应该怎么做"，项目知识在 docs/，当前任务以需求文档与用户指令为准。三层不要混写。
 
-## 1. 项目概况
+## 1. Project Overview
 
-- 定位：小说逆向工程 / 拆书工具。导入原著 → 清洗切章 → DeepSeek 章节级分析 → 人物/伏笔知识库 → 全书报告与导出。
-- 技术栈：Java 17 + Spring Boot 3.5（Maven，`-Pweb` 打包内嵌前端）；Vue 3 + TypeScript + Vite（`frontend/`）；SQLite（Spring JDBC，无 ORM）；DeepSeek BYOK（用户自带 Key）。
-- 部署：单 JAR + systemd，生产机 Ubuntu 26.04（2 核 4 线程 / 18 GiB / OpenJDK 17），默认端口 8080；`scripts/install-service.sh`、`scripts/run.sh`；`scripts/backup.py` / `restore.py` 本地备份保留 7 天。
-- 进度：P0（M1–M5）已全部交付并通过真实书验收；当前进入 **第二阶段（P1）**。需求以 `docs/PRD.md` 为准，P1 清单见其第 6.1 节。
-- 目录：`src/main/java/com/cliff/{auth,book,manuscript,model,analysis,knowledge,report,storage,web,config}`；测试在同包路径下；`src/test/java/mockrunner/MockModelRunner.java` 是本地 mock 模型服务入口。
+- 项目：Cliff · 拆书工作台——小说逆向工程私有 Web 工具。导入原著 → 清洗切章 → 大模型逐章拆解 → 人物/伏笔知识库 → 全书报告与导出。
+- 核心原则：AI 辅助而非代替用户判断；所有 AI 生成内容可编辑、可追溯（保留原文证据与 raw_response）；用户数据私有、可彻底删除；成本受控（BYOK、预算、确定性聚合优先）。
+- 进度：P0（M1–M5）已交付；当前进入第二阶段（P1），范围见 docs/PRD.md 第 6.1 节。
 
-## 2. 构建与本地运行（Windows 开发机）
+## 2. Tech Stack（不得擅自更换或新增）
 
-```bash
-export JAVA_HOME="D:/tools/jdk/microsoft-jdk-17.0.17+10"
-export PATH="$JAVA_HOME/bin:/d/tools/nvm/v22.19.0:$PATH"   # 必须 node22，系统 node18 会致 vite crypto.hash 报错
-export MAVEN_OPTS="-Dfile.encoding=UTF-8"
-mvn -Pweb clean package -Dnpm.executable=D:/tools/nvm/v22.19.0/npm.cmd
+- 后端：Java 17 + Spring Boot 3.5，Maven（`-Pweb` 内嵌前端）；Spring JDBC + SQLite + Liquibase，**无 ORM**。
+- 前端：Vue 3 + TypeScript + Vite，无 UI 框架、无状态库（组件内 ref/reactive）。
+- AI：DeepSeek BYOK，统一走 DeepSeekClient + ModelEndpointGuard（见 docs/ai-workflow.md）。
+- 部署：单 JAR + systemd；备份/恢复 Python 脚本。
+- **新增第三方依赖必须先说明理由并获确认**；生产机资源有限（2 核 4 线程），拒绝重依赖。
+
+## 3. Project Structure
+
+```
+src/main/java/com/cliff/{auth,book,manuscript,model,analysis,knowledge,report,storage,web,config}
+src/main/resources/db/        # Liquibase 迁移（只增不改）
+src/test/java/                # 同包集成测试 + mockrunner.MockModelRunner
+frontend/src/                 # Vue SPA（组件 + api.ts）
+scripts/                      # run.sh / install-service.sh / backup.py / restore.py
+docs/                         # 项目知识（见下方索引）
 ```
 
-- 前端单独构建：`cd frontend && "D:/tools/nvm/v22.19.0/node.exe" "D:/tools/nvm/v22.19.0/node_modules/npm/bin/npm-cli.js" run build`。
-- **`clean` 会删掉 `target/cp.txt`**。用类路径方式起服务前必须再生：`mvn -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt`，否则 `NoClassDefFoundError: ObjectMapper`。
-- 本地 mock 服务（9090）：
-  `java -Dfile.encoding=UTF-8 -cp "target/classes;target/test-classes;$(cat target/cp.txt)" mockrunner.MockModelRunner --server.port=9090 --cliff.data-dir=.local/browser-data --spring.profiles.active=dev`
-- 停服（Windows）：`PID=$(netstat -ano | grep ":9090" | grep LISTENING | awk '{print $5}' | head -1) && taskkill //PID $PID //T //F`。后台任务的 TaskStop 只杀 bash 包装，杀不掉 java。
-- 只改前端时热刷新：`rm -rf target/classes/static && mkdir -p target/classes/static && cp -r frontend/dist/. target/classes/static/`；改后端类必须重启 java。
-- 测试：`mvn test`（全量集成测试， RANDOM_PORT + 临时数据目录）；备份脚本测试 `python scripts/test_backup.py`、`python scripts/test_restore.py`。
+- 新功能按业务域进对应包；模块职责与数据流见 docs/architecture.md。
+- 不允许随意修改：已发布的 db 迁移文件、SecurityConfig 的鉴权/CSRF 规则、.gitignore 的保密条目。
+- 模块专属规范：后端见 [src/AGENTS.md](src/AGENTS.md)，前端见 [frontend/AGENTS.md](frontend/AGENTS.md)（子目录 AGENTS.md 是否自动加载取决于工具，必要时主动阅读）。
 
-## 3. 安全红线（不可违反）
+## 4. Coding Guidelines
 
-1. **DeepSeek Key 保密**：真实 Key 只存在于用户环境变量 `DS_CLIFF`。不得把 Key 打印到输出/日志、写入明文文件、提交 git；验证时只报告长度与前缀。读取模式：
-   `KEY=$(powershell.exe -NoProfile -Command "[Environment]::GetEnvironmentVariable('DS_CLIFF','User')" | tr -d '\r\n')`，再以环境变量传给子进程。**不要**用 `powershell | python - <<EOF`——heredoc 占用 stdin，管道里的 Key 会丢。
-2. **不明文传输密码等敏感信息**：HTTPS 暂未配置（用户明确暂缓），但密码必须哈希存储（BCrypt）、会话走 HttpOnly Cookie，任何接口不得回显密码/Key。模型设置中的 Key 服务端加密存储、接口只回显掩码。
-3. SSRF：模型 baseUrl 必须过 `ModelEndpointGuard`（禁内网/回环/重定向）。
-4. 用户原文与分析数据只存私有数据目录（`cliff.data-dir` 下 `private/`），不进静态资源、不进日志（日志零书名残留是验收项）。
-5. 越权防护：所有书籍相关接口先 `books.get(ownerId, bookId)` 校验归属（他人 403、不存在 404）。
+- 优先复用已有实现；不重复造轮子；避免不必要的抽象与设计模式；修改范围最小化。
+- 不改与当前任务无关的代码；不擅自删除已有功能；不擅自改数据库结构（确需变更走新增迁移）。
+- **不要擅自修改现有架构；确需调整先说明原因与影响，获确认后实施。**
+- 分层：Controller 只做鉴权入口/归属校验/参数校验；业务在 Service；数据访问统一 JdbcTemplate。
+- 异常统一 ApiException(code, 中文 message)；错误码机器可读，提示面向用户。
+- 默认不写注释；只在"为什么"不明显时写一行。
+- 语言细节见模块 AGENTS.md（Java / TypeScript）。
 
-## 4. Git 与本地配置约定
+## 5. Domain Knowledge
 
-- 提交 message 用中文，格式如 `feat: 完成EPUB导入支持的开发`、`fix: 修复…`、`docs: …`。
-- 机器专属本地配置一律 gitignore 不提交：`.local/`、`/config/`、`application-local.*`、`*.db`、`*.log` 等已在 `.gitignore`；新增本地文件先确认不会被误提交。
+核心概念与业务规则在 **[docs/domain.md](docs/domain.md)**，动业务代码前必读。不可违反的不变量：
+
+- 有效结果 = 人工校正优先于 AI；知识库/报告是确定性聚合，**零新增模型调用**。
+- 失效传播：原文 sha + prompt 版本构成缓存键；改 prompt 必须升版本。
+- 清洗 apply 会清空章节；chapter_id 在下游表**无外键是刻意设计**，不要"修复"。
+- AI 结果与校正分层存储，用户确认前不覆盖；quote 必须原文逐字。
+- 书籍接口先归属校验；首账号后注册关闭。
+
+## 6. AI Agent Rules
+
+### 自主权边界
+- 可以自行：阅读代码、提出方案、编写代码、运行测试与本地构建、浏览器验收。
+- 必须先获确认：删除用户数据、破坏性数据库操作、大规模重构、新增依赖、git push、任何对外可见操作。
+
+### 决策优先级（冲突时先指出，不要擅自选择）
+1. 用户明确提出的需求
+2. 已确认的 docs/PRD.md（含已确认决策）
+3. docs/ 系统设计文档
+4. 现有代码实现
+5. AI 自行提出的方案
+
+### 开发工作流
+1. 理解需求：读 PRD 相关段落，明确边界（P0/P1/P2 不越界）。
+2. 分析现有代码：找到涉及模块、接口、表结构，检查可复用实现。
+3. 制定方案：说明思路、修改文件、潜在影响（尤其缓存失效与越权面）。
+4. 执行开发：最小修改，无关代码不动。
+5. 验证结果：编译 + 相关测试 + 全量构建；UI 改动必须浏览器走真实流程。
+6. 总结交付：汇报修改文件、测试结果、遗留问题。
+
+### 安全红线（不可违反）
+1. **DeepSeek Key 保密**：真实 Key 只在用户环境变量 DS_CLIFF；不得打印、落盘、入日志、入 git；验证只报告长度/前缀；读取与传递方式见 docs/development.md。
+2. **不明文传输密码等敏感信息**：密码 BCrypt、会话 HttpOnly Cookie、Key 加密存储只回显掩码；任何接口不得回显密码/Key。
+3. SSRF：模型 baseUrl 必须过 ModelEndpointGuard。
+4. 用户原文与分析数据只存私有数据目录，不进静态资源、不进日志。
+5. 越权防护：书籍接口先 `books.get(ownerId, bookId)`。
+
+### Git 约定
+- 提交 message 用中文：`feat: 完成…的开发` / `fix: 修复…` / `docs: …`。
+- 机器专属本地配置一律 gitignore 不提交（.local/、/config/、application-local.*、*.db、*.log 等）。
 - 未经用户要求不 push、不改 git config、不 amend 已提交历史。
 
-## 5. 架构约束（改代码前必读）
+## 7. Testing
 
-- **报告/知识库是确定性聚合，零新增模型调用**：基于"有效结果"（人工校正优先于 AI），不得在聚合路径里调模型。
-- **失效传播**：章节内容/校正变化要使下游分析失效（cache_key = sha(原文) + prompt 版本）；清洗 apply 会 `DELETE chapters` 并置 `split_at=NULL`，必须重新切章。
-- `chapter_analyses` / `knowledge_*` 的 `chapter_id` **无外键**：章节删除后残留行按"未关联章节"展示（显示层判断 `chapterId && chapterTitle`），不要靠外键级联。
-- 分析 prompt 有版本号（`AnalysisPrompts.CHAPTER_VERSION`）；改 prompt 必须升版本，否则缓存不失效。
-- 结构化输出：服务端 JSON 校验 + 失败回传模型修复（≤2 次）；前端 TS 类型不代替服务端校验。
-- 成本控制：不是每章调全部分析器；能合并的合并、能条件触发的条件触发（PRD 7.1）。预算控制与取消/重试语义见 `AnalysisService`。
-- Jackson：避免 `ObjectNode.withArray`（版本兼容问题）；record null 字段序列化后是 NullNode，断言用 `.isNull()`。
+- 新业务逻辑必须有对应集成测试（RANDOM_PORT + 临时数据目录模式，参考现有 *IntegrationTest）。
+- 修改现有功能先跑相关测试；提交前全量 `mvn test` 全绿 + 备份/恢复脚本测试。
+- 不允许为通过测试而删除/弱化有效测试；不允许硬编码掩盖业务问题。
+- 越权（401/403）与非法输入（400）是必测面。
+- UI 改动必须浏览器验收真实流程，控制台零报错；不能验证时明确说明。
+- 验收基线与性能门槛见 docs/development.md。
 
-## 6. 第二阶段（P1）范围与注意事项
+## 8. Documentation
 
-P1 清单（PRD 6.1，按依赖排序建议）：
+- 新增重要模块/改架构 → 更新 docs/architecture.md；改表结构 → 更新 docs/database.md；改 API → 更新 docs/api.md；改业务概念/规则 → 更新 docs/domain.md；改模型调用契约 → 更新 docs/ai-workflow.md。
+- 范围与验收变化 → 同步 docs/PRD.md。
+- 复杂业务逻辑写一行"为什么"注释；不生成无实际价值的文档。
+- 本文件只保留规则与索引；知识性内容一律进 docs/，避免入口膨胀。
 
-| 能力 | 依赖 | 注意点 |
-| --- | --- | --- |
-| 人物关系网络 | 人物档案 + 事件 | P0 只有基础档案+状态变化；关系需新分析器或章节 prompt 升版，注意缓存失效 |
-| 世界观设定 / 人物弧光 / 时间线 | 章节分析 + 事件 | 优先复用已有结构化数据做确定性聚合，确需模型时条件触发 |
-| 主线/支线、剧情转折 | 章节功能 + 事件 | 转折依赖 function 字段（六选一），勿改枚举而不升 prompt 版本 |
-| 伏笔追踪（埋设/推进/回收/逾期） | 已确认伏笔 | P0 不做自动回收；追踪只能基于用户确认后的伏笔对象 |
-| 情绪/爽点/钩子曲线 | 章节情绪 + 评价 | 确定性聚合即可，零模型调用；分卷字段 P1 才引入（P0 固定 20 章/阶段） |
-| 技法分析、文风卡与约束 | 原文 + 章节分析 | 关键章节或抽样，控制成本；文风定量指标可本地统计 |
-| 混合检索与交互式追问 | 知识库 + 检索 | 追问是新增模型调用路径，必须走预算/ BYOK / SSRF 同一套防护 |
-| 资产包、DOCX 导出 | 上述结果 | P0 导出只有 Markdown；DOCX 需新依赖，注意生产机离线部署 |
+## Documentation Index
 
-通用注意：
-- 新分析器一律继承现有任务框架（持久化任务、预算、取消/重试、raw_response 留档），不要另起调用链。
-- 推理模型（deepseek-flash 等）的 reasoning_tokens 计入 max_tokens；`MAX_OUTPUT_TOKENS=16384` 是踩坑后的值，新分析器输出预算宁大勿小，并处理 `finish_reason=length`。
-- 每个里程碑沿用 P0 节奏：PRD 同步 → 后端+集成测试 → 前端+浏览器验收 → 全量构建 → 中文 message 提交。
-
-## 7. 已知陷阱速查
-
-- **shell 中文**：curl 内联 `-d '{中文}'` 会被码页损坏致 400；用 UTF-8 文件体 `--data-binary @file.json`。Python 控制台先 `export PYTHONIOENCODING=utf-8`。grep 日志加 `-a`。
-- **EPUB**：目录页（首行 Table Of Contents/目录）、nav 项、封面短文档要跳过；XHTML 的 `<?xml?>` 声明会被 Swing HTML 解析器当正文，解析前剥离；编码嗅探按 XML 声明/meta charset（`Matcher.find()` 只能调一次，第二次找的是下一个匹配）；spine href 有相对路径与百分号编码两种坑。
-- **Windows 文件锁**：Python `with sqlite3.connect()` 不关连接，用 `contextlib.closing`；删文件前释放占用句柄。
-- **注册语义**：首个账号注册成功后注册关闭（`registrationAllowed=false`）；测试额外账号用 jdbc 直插 accounts + login。
-- **browser-use 验收**：每次 navigate 后覆写 `window.confirm = () => true`；`wait_for` 的 text 须数组且按单节点匹配（跨节点组合文本会失败，用 snapshot 确认）；Vue 受控输入用 native setter + dispatch input。
-- **multipart 中文文件名**在 Windows curl 下会乱码（仅显示问题，扩展名判断正常）。
-
-## 8. 验收基线
-
-- 全量 `mvn test` 必须全绿（当前 56 个）；备份/恢复脚本测试 6/6。
-- 浏览器验收走真实流程：注册/登录 → 导入（含 EPUB）→ 清洗 → 切章/校正 → 分析 → 知识库 → 报告/导出/删除；控制台零报错。
-- 真实书测试素材：《食南之徒》EPUB（用户本机 `F:/documentes/电子书/小说/马伯庸/`），转换基准约 17.4 万字、16 章；用真实 Key 跑分析前控制章数与预算，花费要报告。
-- 性能基线：500 章导出 <5s，百万字搜索 <500ms（见 ReportIntegrationTest / ManuscriptIntegrationTest）。
+| 文档 | 内容 |
+| --- | --- |
+| [docs/PRD.md](docs/PRD.md) | 产品需求、分期范围、已确认决策（需求权威来源） |
+| [docs/architecture.md](docs/architecture.md) | 系统架构、模块职责、数据流、存储布局、安全架构 |
+| [docs/database.md](docs/database.md) | 表结构、迁移规则、关键语义 |
+| [docs/domain.md](docs/domain.md) | 业务概念、业务规则、范围边界 |
+| [docs/ai-workflow.md](docs/ai-workflow.md) | 产品 AI 调用链、prompt/校验/预算规范、新分析器清单 |
+| [docs/api.md](docs/api.md) | API 约定与端点清单 |
+| [docs/development.md](docs/development.md) | 构建运行命令、环境陷阱、验收基线 |
+| [README.md](README.md) | 面向用户的项目说明 |
