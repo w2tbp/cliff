@@ -85,7 +85,9 @@ public class DeepSeekClient {
         }
         JsonNode content = root.path("choices").path(0).path("message").path("content");
         if (!content.isTextual() || content.asText().isBlank()) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "MODEL_PARSE", "模型响应缺少内容");
+            String finish = root.path("choices").path(0).path("finish_reason").asText("");
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "MODEL_PARSE",
+                    finish.equals("length") ? "模型输出预算耗尽（推理过长），请重试" : "模型响应缺少内容");
         }
         int inputTokens = root.path("usage").path("prompt_tokens").asInt(0);
         int outputTokens = root.path("usage").path("completion_tokens").asInt(0);

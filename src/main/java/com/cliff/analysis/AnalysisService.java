@@ -35,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AnalysisService {
     private static final int PROMPT_OVERHEAD_TOKENS = 900;
     private static final int OUTPUT_TOKENS_ESTIMATE = 800;
-    private static final int MAX_OUTPUT_TOKENS = 4096;
+    private static final int MAX_OUTPUT_TOKENS = 16384;
     private static final int NETWORK_ATTEMPTS = 3;
     private static final int MAX_REPAIRS = 2;
 
