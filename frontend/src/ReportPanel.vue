@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import StrengthMeter from "./StrengthMeter.vue";
+import { askConfirm } from "./confirm";
 import { request, type ReportView } from "./api";
 
 const props = defineProps<{ bookId: string }>();
@@ -74,6 +76,15 @@ async function saveEdit() {
 
 async function resetEdit() {
   if (busy.value) return;
+  if (
+    !(await askConfirm({
+      title: "恢复自动生成的报告？",
+      message: "报告的人工编辑会被丢弃，恢复到自动聚合内容。",
+      confirmLabel: "恢复自动生成",
+      danger: true,
+    }))
+  )
+    return;
   busy.value = true;
   error.value = "";
   try {
@@ -114,7 +125,7 @@ defineExpose({ open, close });
       <p class="analysis-meta">
         <span class="badge ok">已拆解 {{ report.analyzedCount }}/{{ report.chapterTable.length }}</span>
         <span v-if="report.staleCount" class="badge warn">待更新 {{ report.staleCount }} 章</span>
-        <span v-if="report.editedAt" class="badge">人工编辑</span>
+        <span v-if="report.editedAt" class="badge vermilion">人工编辑</span>
         <button v-if="!editing" class="text-button" :disabled="busy" @click="startEdit">
           编辑报告
         </button>
@@ -192,7 +203,8 @@ defineExpose({ open, close });
           <p v-if="report.foreshadows.length === 0" class="muted">暂无已确认伏笔。</p>
           <ul v-else class="knowledge-list">
             <li v-for="shadow in report.foreshadows" :key="shadow.id">
-              {{ shadow.content }}（强度 {{ shadow.strength }}）
+              {{ shadow.content }}
+              <StrengthMeter :value="shadow.strength" />
               <button v-if="shadow.chapterId && shadow.chapterTitle" class="text-button" @click="jump(shadow.chapterId)">
                 《{{ shadow.chapterTitle }}》
               </button>
@@ -214,7 +226,13 @@ defineExpose({ open, close });
                 </td>
                 <td>{{ row.charCount }}</td>
                 <td>{{ row.function ?? "未拆解" }}</td>
-                <td>{{ row.hookStrength ?? "-" }}</td>
+                <td>
+                  <StrengthMeter
+                    v-if="row.hookStrength !== null"
+                    :value="row.hookStrength"
+                  />
+                  <template v-else>-</template>
+                </td>
                 <td>{{ row.source === "user" ? "人工校正" : row.source === "ai" ? "AI 原版" : "-" }}</td>
                 <td>{{ !row.analyzed ? "未拆解" : row.stale ? "待更新" : "正常" }}</td>
               </tr>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
+import { askConfirm } from "./confirm";
 import {
   request,
   type ChapterAnalysis,
@@ -67,8 +68,42 @@ function addEvent() {
   draft.value?.events.push({ content: "", claimType: "fact", quote: "" });
 }
 
+async function removeEvent(index: number) {
+  const event = draft.value?.events[index];
+  if (!event) return;
+  const content = (event.content ?? "").trim();
+  if (
+    content &&
+    !(await askConfirm({
+      title: "删除事件？",
+      message: `「${content}」将从校正草稿中移除，保存后生效。`,
+      confirmLabel: "删除事件",
+      danger: true,
+    }))
+  )
+    return;
+  draft.value?.events.splice(index, 1);
+}
+
 function addCharacter() {
   draft.value?.characters.push({ name: "", note: "", quote: "" });
+}
+
+async function removeCharacter(index: number) {
+  const person = draft.value?.characters[index];
+  if (!person) return;
+  const name = (person.name ?? "").trim();
+  if (
+    name &&
+    !(await askConfirm({
+      title: "删除人物？",
+      message: `「${name}」将从校正草稿中移除，保存后生效。`,
+      confirmLabel: "删除人物",
+      danger: true,
+    }))
+  )
+    return;
+  draft.value?.characters.splice(index, 1);
 }
 
 async function save() {
@@ -153,7 +188,7 @@ async function save() {
             type="button"
             class="text-button danger"
             :disabled="busy"
-            @click="draft.events.splice(index, 1)"
+            @click="removeEvent(index)"
           >
             删除
           </button>
@@ -188,7 +223,7 @@ async function save() {
             type="button"
             class="text-button danger"
             :disabled="busy"
-            @click="draft.characters.splice(index, 1)"
+            @click="removeCharacter(index)"
           >
             删除
           </button>

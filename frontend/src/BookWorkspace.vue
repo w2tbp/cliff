@@ -3,6 +3,8 @@ import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import AnalysisEditDialog from "./AnalysisEditDialog.vue";
 import KnowledgePanel from "./KnowledgePanel.vue";
 import ReportPanel from "./ReportPanel.vue";
+import StrengthMeter from "./StrengthMeter.vue";
+import { askConfirm } from "./confirm";
 import {
   ApiError,
   request,
@@ -13,6 +15,7 @@ import {
   type Chapter,
   type ChapterAnalysis,
   type ChapterContent,
+  type ClaimItem,
   type CleaningPreview,
   type SearchResult,
   type Source,
@@ -31,6 +34,7 @@ const error = ref("");
 const notice = ref("");
 const encoding = ref("auto");
 const fileInput = ref<HTMLInputElement>();
+const pickedName = ref("");
 const cleaning = ref<CleaningPreview | null>(null);
 const selectedLines = ref<Set<number>>(new Set());
 const query = ref("");
@@ -52,6 +56,7 @@ const chapterAnalysis = ref<ChapterAnalysis | null>(null);
 const editView = ref<ChapterAnalysis | null>(null);
 const knowledgePanel = ref<InstanceType<typeof KnowledgePanel>>();
 const reportPanel = ref<InstanceType<typeof ReportPanel>>();
+const analysisPanel = ref<HTMLElement>();
 const suggestions = ref<SplitSuggestion | null>(null);
 let pollTimer: number | undefined;
 
@@ -82,6 +87,44 @@ const claimTypeLabel: Record<string, string> = {
   inference: "推断",
   evaluation: "评价",
 };
+const functionClassMap: Record<string, string> = {
+  铺垫: "fn-setup",
+  升级: "fn-rise",
+  推进: "fn-rise",
+  转折: "fn-turn",
+  高潮: "fn-climax",
+  过渡: "fn-bridge",
+  收束: "fn-payoff",
+  回收: "fn-payoff",
+};
+const functionCodeMap: Record<string, string> = {
+  铺垫: "SETUP",
+  升级: "RISE",
+  推进: "PUSH",
+  转折: "TURN",
+  高潮: "CLIMAX",
+  过渡: "BRIDGE",
+  收束: "CLOSE",
+  回收: "PAYOFF",
+};
+
+function functionClass(value: string): string {
+  return functionClassMap[value] ?? "fn-default";
+}
+
+function functionCode(value: string): string {
+  return functionCodeMap[value] ?? "NOTE";
+}
+
+function claimClass(item: ClaimItem): string {
+  return item.unsupported ? "unsupported" : (item.claimType ?? "fact");
+}
+
+const taskProgress = computed(() => {
+  const task = analysisTask.value;
+  if (!task || task.totalChapters === 0) return 0;
+  return Math.round((task.doneChapters / task.totalChapters) * 100);
+});
 
 function report(cause: unknown) {
   error.value = cause instanceof Error ? cause.message : "操作失败，请重试";
@@ -122,6 +165,10 @@ async function run(action: () => Promise<void>) {
   }
 }
 
+function onPickFile() {
+  pickedName.value = fileInput.value?.files?.[0]?.name ?? "";
+}
+
 function pickedFile(): File | null {
   const file = fileInput.value?.files?.[0];
   if (!file) {
@@ -136,7 +183,12 @@ async function doImport(replace: boolean) {
   if (!file) return;
   if (
     replace &&
-    !window.confirm("重新导入会替换现有原文并清除全部章节与校正，确定继续？")
+    !(await askConfirm({
+      title: "重新导入原文？",
+      message: "将替换现有原文，并清除全部章节与人工校正。此操作不可撤销。",
+      confirmLabel: "重新导入",
+      danger: true,
+    }))
   )
     return;
   await run(async () => {
@@ -185,9 +237,12 @@ async function applyCleaning() {
 async function doSplit(resplit: boolean) {
   if (
     resplit &&
-    !window.confirm(
-      "重新切分会丢弃全部人工校正（合并、拆分、改题、排序），确定继续？",
-    )
+    !(await askConfirm({
+      title: "重新切分章节？",
+      message: "将丢弃全部人工校正（合并、拆分、改题、排序）。此操作不可撤销。",
+      confirmLabel: "重新切分",
+      danger: true,
+    }))
   )
     return;
   await run(async () => {
@@ -218,8 +273,20 @@ async function loadChapter(id: string, offset?: number, length?: number) {
       ? { start: offset, end: offset + length }
       : null;
   await nextTick();
-  if (highlight.value) markRef.value?.scrollIntoView({ block: "center" });
+  if (highlight.value) scrollToHighlight();
   else readerRef.value?.scrollTo(0, 0);
+}
+
+function scrollToHighlight(force = true) {
+  const content = readerRef.value;
+  const mark = markRef.value;
+  if (!mark || !content) return;
+  const contentBox = content.getBoundingClientRect();
+  const markBox = mark.getBoundingClientRect();
+  const markTop = markBox.top - contentBox.top;
+  if (!force && markTop >= 0 && markTop + markBox.height <= content.clientHeight)
+    return;
+  content.scrollTop += markTop - content.clientHeight / 2 + markBox.height / 2;
 }
 
 function toggleMerge(id: string) {
@@ -292,9 +359,12 @@ async function move(chapter: Chapter, direction: -1 | 1) {
 
 async function deleteChapter(chapter: Chapter) {
   if (
-    !window.confirm(
-      `删除「${chapter.title}」会同时删除对应原文，且不可恢复，确定继续？`,
-    )
+    !(await askConfirm({
+      title: `删除「${chapter.title}」？`,
+      message: "对应原文会一并删除，且不可恢复。",
+      confirmLabel: "删除章节",
+      danger: true,
+    }))
   )
     return;
   await run(async () => {
@@ -378,9 +448,12 @@ async function suggestSplit() {
 async function applySuggestions() {
   if (!suggestions.value) return;
   if (
-    !window.confirm(
-      `应用模型切章（${suggestions.value.proposals.length} 章）会替换现有章节，确定继续？`,
-    )
+    !(await askConfirm({
+      title: "应用模型切章？",
+      message: `将用 ${suggestions.value.proposals.length} 章方案替换现有章节，当前章节结构会被覆盖。`,
+      confirmLabel: "应用切章",
+      danger: true,
+    }))
   )
     return;
   await run(async () => {
@@ -448,6 +521,12 @@ async function toggleAnalysis() {
   } else {
     window.clearTimeout(pollTimer);
   }
+  await nextTick();
+  const panel = analysisPanel.value;
+  if (panel && panel.getBoundingClientRect().top > window.innerHeight) {
+    panel.scrollIntoView({ block: "start" });
+  }
+  scrollToHighlight(false);
 }
 
 async function loadEstimate() {
@@ -511,6 +590,15 @@ function openEvidence(item: { evidence?: { start: number; end: number } }) {
 
 async function revertEdit() {
   if (!current.value) return;
+  if (
+    !(await askConfirm({
+      title: "回退人工校正？",
+      message: "本章将恢复为 AI 原版结果，当前人工修改会丢失。",
+      confirmLabel: "回退校正",
+      danger: true,
+    }))
+  )
+    return;
   await run(async () => {
     await request(
       `/books/${props.book.id}/analysis/chapters/${current.value!.chapter.id}/edit`,
@@ -534,9 +622,12 @@ function locateFromKnowledge(chapterId: string, start: number, end: number) {
 async function deleteBook() {
   if (busy.value) return;
   if (
-    !window.confirm(
-      `删除《${props.book.title}》会同时删除原文、分析结果与知识库，且不可恢复，确定继续？`,
-    )
+    !(await askConfirm({
+      title: `删除《${props.book.title}》？`,
+      message: "原文、分析结果与知识库会一并删除，且不可恢复。",
+      confirmLabel: "删除书籍",
+      danger: true,
+    }))
   )
     return;
   busy.value = true;
@@ -585,12 +676,22 @@ load();
     <section v-if="!loading && !source" class="import-panel">
       <p class="eyebrow">IMPORT MANUSCRIPT</p>
       <h2>导入原文</h2>
-      <p class="muted">
-        支持 .txt / .md / .epub，最大 20 MiB；文本自动识别 UTF-8 与
-        GBK/GB18030，EPUB 按 spine 顺序提取正文并跳过目录页。
-      </p>
+      <p class="muted">支持 .txt / .md / .epub，最大 20 MiB，编码自动识别。</p>
       <div class="import-controls">
-        <input ref="fileInput" type="file" accept=".txt,.md,.epub" :disabled="busy" />
+        <label class="file-picker" :class="{ disabled: busy }">
+          <input
+            ref="fileInput"
+            type="file"
+            accept=".txt,.md,.epub"
+            aria-label="选择原文文件"
+            :disabled="busy"
+            @change="onPickFile"
+          />
+          <span class="file-picker-button" aria-hidden="true">选择文件</span>
+          <span class="file-picker-name">{{
+            pickedName || "支持 .txt / .md / .epub"
+          }}</span>
+        </label>
         <label class="encoding-select"
           >编码<select v-model="encoding" :disabled="busy">
             <option value="auto">自动识别</option>
@@ -680,12 +781,20 @@ load();
         <details class="reimport">
           <summary>编码不对？重新导入</summary>
           <div class="import-controls">
-            <input
-              ref="fileInput"
-              type="file"
-              accept=".txt,.md,.epub"
-              :disabled="busy"
-            />
+            <label class="file-picker" :class="{ disabled: busy }">
+              <input
+                ref="fileInput"
+                type="file"
+                accept=".txt,.md,.epub"
+                aria-label="选择原文文件"
+                :disabled="busy"
+                @change="onPickFile"
+              />
+              <span class="file-picker-button" aria-hidden="true">选择文件</span>
+              <span class="file-picker-name">{{
+                pickedName || "支持 .txt / .md / .epub"
+              }}</span>
+            </label>
             <label class="encoding-select"
               >编码<select v-model="encoding" :disabled="busy">
                 <option value="auto">自动识别</option>
@@ -705,11 +814,10 @@ load();
         </details>
       </div>
       <div v-if="cleaning" class="cleaning-panel">
-        <h3>清洗预览（{{ cleaning.matches.length }} 行命中）</h3>
-        <p class="muted">
-          规则：{{ cleaning.rules.map((r) => r.description).join("、") }}。
-          取消勾选可保留该行；应用后需重新切章。
-        </p>
+        <h3 :title="cleaning.rules.map((r) => r.description).join('、')">
+          清洗预览（{{ cleaning.matches.length }} 行命中）
+        </h3>
+        <p class="muted">取消勾选可保留该行；应用后需重新切章。</p>
         <ul class="cleaning-list">
           <li v-for="match in cleaning.matches" :key="match.line">
             <label
@@ -899,6 +1007,7 @@ load();
               <button
                 class="secondary-button"
                 :disabled="busy || splitCandidate === null"
+                title="在正文中选中文字后，可在选择起点把本章拆成两章"
                 @click="splitAtSelection"
               >
                 在选择处拆分
@@ -907,9 +1016,6 @@ load();
                 下一章 →
               </button>
             </div>
-            <p class="muted reader-tip">
-              在正文中选中文字后，可在选择起点把本章拆成两章。
-            </p>
             <pre
               ref="readerRef"
               class="reader-content"
@@ -921,14 +1027,19 @@ load();
           <div v-else class="reader-empty">
             <p class="eyebrow">READER</p>
             <h3>从左侧选择章节开始阅读</h3>
-            <p class="muted">
-              支持全文搜索定位、章节合并、拆分、改题、排序与删除。
-            </p>
           </div>
         </article>
-        <aside v-if="showAnalysis" class="analysis-panel" aria-label="AI 拆解">
+        <aside
+          v-if="showAnalysis"
+          ref="analysisPanel"
+          class="analysis-panel"
+          aria-label="AI 拆解"
+        >
           <div class="analysis-heading">
-            <h3>AI 拆解</h3>
+            <div>
+              <p class="sheet-kicker">ANALYSIS SHEET</p>
+              <h3>拆解单</h3>
+            </div>
             <button class="text-button" @click="toggleAnalysis">收起</button>
           </div>
           <section class="task-card">
@@ -951,6 +1062,19 @@ load();
                   >
                 </span>
               </p>
+              <div
+                class="task-progress"
+                role="progressbar"
+                :aria-valuenow="taskProgress"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                :aria-label="`分析进度 ${taskProgress}%`"
+              >
+                <i
+                  :style="{ width: taskProgress + '%' }"
+                  :class="{ failed: analysisTask.failedChapters > 0 }"
+                ></i>
+              </div>
               <p class="muted">
                 实际 {{ analysisTask.cost.toFixed(4) }} 元 / 预估
                 {{ analysisTask.estimate.toFixed(4) }} 元<template
@@ -1001,10 +1125,7 @@ load();
               </div>
             </template>
             <template v-else>
-              <p class="muted">
-                按章调用模型生成摘要、事件、人物、冲突、情绪与钩子；需先在右上角填写模型
-                Key。
-              </p>
+              <p class="muted">需先在右上角「模型设置」填写 Key。</p>
               <div v-if="estimate" class="estimate-card">
                 <p>
                   预估：{{ estimate.chapters }} 章 · 输入
@@ -1044,126 +1165,230 @@ load();
               </div>
             </template>
           </section>
-          <section v-if="current" class="chapter-analysis">
+          <section
+            v-if="current"
+            :key="current.chapter.id"
+            class="chapter-analysis"
+          >
             <template v-if="chapterAnalysis">
-              <h4>{{ current.chapter.title }}</h4>
-              <p class="analysis-meta">
-                <span
-                  class="badge"
-                  :class="{ ok: chapterAnalysis.source === 'user' }"
-                  >{{
-                    chapterAnalysis.source === "user" ? "人工校正" : "AI 原版"
-                  }}</span
-                >
-                <span v-if="chapterAnalysis.stale" class="badge warn"
-                  >待更新：章节文本已变化</span
-                >
-                <button
-                  class="text-button"
-                  :disabled="busy"
-                  @click="editView = chapterAnalysis"
-                >
-                  校正
-                </button>
-                <button
-                  v-if="chapterAnalysis.source === 'user'"
-                  class="text-button"
-                  :disabled="busy"
-                  @click="revertEdit"
-                >
-                  回退 AI 原版
-                </button>
-              </p>
+              <header class="analysis-sheet-head">
+                <div class="sheet-id">
+                  <p class="sheet-kicker">CHAPTER ASSAY</p>
+                  <h4>{{ current.chapter.title }}</h4>
+                  <p class="analysis-meta">
+                    <span
+                      class="badge"
+                      :class="{ vermilion: chapterAnalysis.source === 'user' }"
+                      >{{
+                        chapterAnalysis.source === "user"
+                          ? "人工校正"
+                          : "AI 原版"
+                      }}</span
+                    >
+                    <span v-if="chapterAnalysis.stale" class="badge warn"
+                      >待更新：章节文本已变化</span
+                    >
+                    <button
+                      class="text-button"
+                      :disabled="busy"
+                      @click="editView = chapterAnalysis"
+                    >
+                      校正
+                    </button>
+                    <button
+                      v-if="chapterAnalysis.source === 'user'"
+                      class="text-button"
+                      :disabled="busy"
+                      @click="revertEdit"
+                    >
+                      回退 AI 原版
+                    </button>
+                  </p>
+                </div>
+                <dl class="readout" aria-label="本章读数">
+                  <div class="readout-cell">
+                    <dt>功能</dt>
+                    <dd>
+                      <span
+                        class="function-stamp"
+                        :class="functionClass(chapterAnalysis.result.function)"
+                        >{{ chapterAnalysis.result.function
+                        }}<em>{{ functionCode(chapterAnalysis.result.function) }}</em></span
+                      >
+                    </dd>
+                  </div>
+                  <div class="readout-cell">
+                    <dt>视角</dt>
+                    <dd>{{ chapterAnalysis.result.viewpoint }}</dd>
+                  </div>
+                  <div class="readout-cell">
+                    <dt>事件</dt>
+                    <dd class="readout-num">
+                      {{ chapterAnalysis.result.events.length }}
+                    </dd>
+                  </div>
+                  <div class="readout-cell">
+                    <dt>钩子</dt>
+                    <dd class="readout-num">
+                      {{ chapterAnalysis.result.hook?.strength ?? "—"
+                      }}<small v-if="chapterAnalysis.result.hook">/5</small>
+                    </dd>
+                  </div>
+                </dl>
+              </header>
               <p class="analysis-summary">
                 {{ chapterAnalysis.result.summary }}
               </p>
-              <p>
-                <span class="badge ok">{{
-                  chapterAnalysis.result.function
-                }}</span>
-                <span class="badge">{{
-                  chapterAnalysis.result.viewpoint
-                }}</span>
-              </p>
-              <h5>事件</h5>
-              <ul class="claim-list">
-                <li
-                  v-for="(event, index) in chapterAnalysis.result.events"
-                  :key="index"
-                >
-                  <span class="badge" :class="{ warn: event.unsupported }">{{
-                    event.unsupported
-                      ? "无证据"
-                      : claimTypeLabel[event.claimType ?? "fact"]
-                  }}</span>
-                  <span>{{ event.content }}</span>
-                  <button
-                    v-if="event.evidence"
-                    class="text-button evidence-link"
-                    @click="openEvidence(event)"
+              <section class="sheet-block">
+                <div class="sheet-label">
+                  <h5>事件</h5>
+                  <span>EVENTS</span><i></i
+                  ><b>{{ chapterAnalysis.result.events.length }}</b>
+                </div>
+                <div class="claim-legend" aria-hidden="true">
+                  <span><i class="claim-dot fact"></i>事实</span>
+                  <span><i class="claim-dot inference"></i>推断</span>
+                  <span><i class="claim-dot evaluation"></i>评价</span>
+                </div>
+                <ol class="event-rail">
+                  <li
+                    v-for="(event, index) in chapterAnalysis.result.events"
+                    :key="index"
                   >
-                    原文
-                  </button>
-                </li>
-              </ul>
-              <h5>人物</h5>
-              <ul class="claim-list">
-                <li
-                  v-for="(person, index) in chapterAnalysis.result.characters"
-                  :key="index"
-                >
-                  <strong>{{ person.name }}</strong>
-                  <span class="muted">{{ person.note }}</span>
-                  <button
-                    v-if="person.evidence"
-                    class="text-button evidence-link"
-                    @click="openEvidence(person)"
+                    <span
+                      class="event-tick"
+                      :class="claimClass(event)"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="event-index" aria-hidden="true">{{
+                      String(index + 1).padStart(2, "0")
+                    }}</span>
+                    <div class="event-body">
+                      <p class="event-content">{{ event.content }}</p>
+                      <div class="event-meta">
+                        <span class="claim-tag" :class="claimClass(event)">{{
+                          event.unsupported
+                            ? "无证据"
+                            : claimTypeLabel[event.claimType ?? "fact"]
+                        }}</span>
+                        <button
+                          v-if="event.evidence"
+                          class="text-button evidence-link"
+                          @click="openEvidence(event)"
+                        >
+                          原文 ↗
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+                <p v-if="chapterAnalysis.result.events.length === 0" class="muted">
+                  本章未提取到事件。
+                </p>
+              </section>
+              <section class="sheet-block">
+                <div class="sheet-label">
+                  <h5>人物</h5>
+                  <span>CAST</span><i></i
+                  ><b>{{ chapterAnalysis.result.characters.length }}</b>
+                </div>
+                <ul class="cast-table">
+                  <li
+                    v-for="(person, index) in chapterAnalysis.result.characters"
+                    :key="index"
                   >
-                    原文
-                  </button>
-                </li>
-              </ul>
-              <template v-if="chapterAnalysis.result.conflict">
-                <h5>冲突</h5>
-                <p>
-                  {{ chapterAnalysis.result.conflict.content }}
+                    <span class="cast-initial" aria-hidden="true">{{
+                      (person.name ?? "？").slice(0, 1)
+                    }}</span>
+                    <div class="cast-body">
+                      <strong>{{ person.name }}</strong>
+                      <span>{{ person.note }}</span>
+                    </div>
+                    <button
+                      v-if="person.evidence"
+                      class="text-button evidence-link"
+                      @click="openEvidence(person)"
+                    >
+                      原文 ↗
+                    </button>
+                  </li>
+                </ul>
+              </section>
+              <section v-if="chapterAnalysis.result.conflict" class="sheet-block">
+                <div class="sheet-label">
+                  <h5>冲突</h5>
+                  <span>CONFLICT</span><i></i>
+                </div>
+                <div class="conflict-card">
+                  <p>{{ chapterAnalysis.result.conflict.content }}</p>
                   <button
                     v-if="chapterAnalysis.result.conflict.evidence"
                     class="text-button evidence-link"
                     @click="openEvidence(chapterAnalysis.result.conflict)"
                   >
-                    原文
+                    原文 ↗
                   </button>
-                </p>
-              </template>
-              <h5>情绪</h5>
-              <p>
-                {{ chapterAnalysis.result.emotion.from }} →
-                {{ chapterAnalysis.result.emotion.to
-                }}<template v-if="chapterAnalysis.result.emotion.trigger">
-                  （{{ chapterAnalysis.result.emotion.trigger }}）</template
-                >
-                <button
-                  v-if="chapterAnalysis.result.emotion.evidence"
-                  class="text-button evidence-link"
-                  @click="openEvidence(chapterAnalysis.result.emotion)"
-                >
-                  原文
-                </button>
-              </p>
-              <template v-if="chapterAnalysis.result.hook">
-                <h5>钩子（强度 {{ chapterAnalysis.result.hook.strength }}）</h5>
-                <p>
-                  {{ chapterAnalysis.result.hook.content }}
-                  <button
-                    v-if="chapterAnalysis.result.hook.evidence"
-                    class="text-button evidence-link"
-                    @click="openEvidence(chapterAnalysis.result.hook)"
+                </div>
+              </section>
+              <section class="sheet-block">
+                <div class="sheet-label">
+                  <h5>情绪</h5>
+                  <span>EMOTION</span><i></i>
+                </div>
+                <div class="emotion-scale">
+                  <div class="emotion-ends">
+                    <span class="emotion-state"
+                      ><em>起</em>{{ chapterAnalysis.result.emotion.from }}</span
+                    >
+                    <span class="emotion-arrow" aria-hidden="true">→</span>
+                    <span class="emotion-state to"
+                      ><em>落</em>{{ chapterAnalysis.result.emotion.to }}</span
+                    >
+                  </div>
+                  <div class="emotion-bar" aria-hidden="true">
+                    <i v-for="tick in 24" :key="tick"></i>
+                  </div>
+                  <p
+                    v-if="chapterAnalysis.result.emotion.trigger"
+                    class="emotion-trigger"
                   >
-                    原文
-                  </button>
-                </p>
-              </template>
+                    <span>触发</span>{{ chapterAnalysis.result.emotion.trigger }}
+                    <button
+                      v-if="chapterAnalysis.result.emotion.evidence"
+                      class="text-button evidence-link"
+                      @click="openEvidence(chapterAnalysis.result.emotion)"
+                    >
+                      原文 ↗
+                    </button>
+                  </p>
+                </div>
+              </section>
+              <section v-if="chapterAnalysis.result.hook" class="sheet-block">
+                <div class="sheet-label">
+                  <h5>章末钩子</h5>
+                  <span>HOOK</span><i></i>
+                </div>
+                <div class="hook-card">
+                  <div class="hook-readout">
+                    <strong>{{ chapterAnalysis.result.hook.strength }}</strong
+                    ><span>/ 5</span>
+                    <p>强度读数</p>
+                  </div>
+                  <div class="hook-body">
+                    <StrengthMeter
+                      :value="chapterAnalysis.result.hook.strength"
+                    />
+                    <p>{{ chapterAnalysis.result.hook.content }}</p>
+                    <button
+                      v-if="chapterAnalysis.result.hook.evidence"
+                      class="text-button evidence-link"
+                      @click="openEvidence(chapterAnalysis.result.hook)"
+                    >
+                      原文 ↗
+                    </button>
+                  </div>
+                </div>
+              </section>
             </template>
             <p v-else class="muted">本章暂无分析结果；启动任务后按章生成。</p>
           </section>

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { ApiError, refreshCsrf, request, type Account, type Book } from "./api";
 import BookWorkspace from "./BookWorkspace.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
 import ModelSettings from "./ModelSettings.vue";
 
 const account = ref<Account | null>(null);
@@ -371,13 +372,6 @@ onMounted(initialize);
           <span class="plus" aria-hidden="true">+</span>新建书籍
         </button>
       </div>
-      <section class="milestone-note">
-        <span class="phase-label">M5 · 报告与导出</span>
-        <p>
-          全书报告基于有效结果聚合，可编辑、可导出 Markdown 与
-          JSON；书籍可彻底删除，备份可用恢复脚本还原。
-        </p>
-      </section>
       <div class="library-toolbar">
         <h2>
           全部书籍 <span>{{ books.length }}</span>
@@ -415,13 +409,18 @@ onMounted(initialize);
           @click="openBook(book.id)"
         >
           <div class="book-cover" :class="`cover-${index % 4}`">
-            <span class="cover-series">CLIFF / PRIVATE LIBRARY</span
+            <span class="cover-series">SPECIMEN / CLIFF</span
             ><span class="cover-title">{{ book.title }}</span
             ><span class="cover-author">{{ book.author || "作者未填写" }}</span
             ><span class="cover-line"></span>
+            <span class="cover-index" aria-hidden="true">{{
+              String(index + 1).padStart(2, "0")
+            }}</span>
           </div>
           <div class="book-info">
-            <span class="book-status">{{ statusLabels[book.status] }}</span>
+            <span class="book-status" :class="`status-${book.status}`">{{
+              statusLabels[book.status]
+            }}</span>
             <h3>{{ book.title }}</h3>
             <p>
               {{ book.author || "作者未填写"
@@ -493,5 +492,6 @@ onMounted(initialize);
     </dialog>
 
     <ModelSettings ref="modelSettings" />
+    <ConfirmDialog />
   </div>
 </template>

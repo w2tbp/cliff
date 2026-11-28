@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import { askConfirm } from "./confirm";
 import { request, type ModelSettings } from "./api";
 
 const dialog = ref<HTMLDialogElement>();
@@ -59,7 +60,13 @@ async function save() {
 
 async function clearKey() {
   if (busy.value || !hasKey.value) return;
-  if (!window.confirm("清除已保存的 API Key？清除后需重新填写才能发起分析。"))
+  if (
+    !(await askConfirm({
+      title: "清除已保存的 API Key？",
+      message: "清除后需重新填写才能发起分析。",
+      confirmLabel: "清除 Key",
+    }))
+  )
     return;
   busy.value = true;
   error.value = "";

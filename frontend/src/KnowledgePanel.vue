@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import StrengthMeter from "./StrengthMeter.vue";
+import { askConfirm } from "./confirm";
 import {
   request,
   type Chapter,
@@ -177,7 +179,14 @@ async function mergeCard(card: CharacterCard) {
 }
 
 async function deleteCard(card: CharacterCard) {
-  if (!window.confirm(`删除人物档案「${card.name}」？同名提及不会再自动建档。`))
+  if (
+    !(await askConfirm({
+      title: `删除「${card.name}」档案？`,
+      message: "人物档案会从知识库移除，同名提及不会再自动建档。",
+      confirmLabel: "删除档案",
+      danger: true,
+    }))
+  )
     return;
   await run(async () => {
     await request(
@@ -245,7 +254,15 @@ async function decide(item: Foreshadow, decision: "confirmed" | "rejected") {
 }
 
 async function deleteForeshadow(item: Foreshadow) {
-  if (!window.confirm(`删除伏笔「${item.content}」？`)) return;
+  if (
+    !(await askConfirm({
+      title: "删除伏笔？",
+      message: `「${item.content}」将被移除，无法恢复。`,
+      confirmLabel: "删除伏笔",
+      danger: true,
+    }))
+  )
+    return;
   await run(async () => {
     await request(
       `/books/${props.bookId}/knowledge/foreshadows/${item.id}`,
@@ -306,7 +323,6 @@ function visibleForeshadows(): Foreshadow[] {
         <button class="secondary-button" :disabled="busy" @click="startCreateCard">
           新增人物
         </button>
-        <p class="muted">档案由章节分析自动聚合；确认后的档案优先于模型结论。</p>
       </div>
       <form
         v-if="creatingCard || editingCard"
@@ -352,7 +368,7 @@ function visibleForeshadows(): Foreshadow[] {
         <li v-for="card in cards" :key="card.id" class="knowledge-card">
           <div class="knowledge-card-head">
             <strong>{{ card.name }}</strong>
-            <span v-if="card.userConfirmed" class="badge ok">已确认</span>
+            <span v-if="card.userConfirmed" class="badge vermilion">已确认</span>
             <span v-else class="badge">待确认</span>
             <span v-if="card.stale" class="badge warn">待更新</span>
             <span class="muted">出场 {{ card.appearances.length }} 章</span>
@@ -494,13 +510,13 @@ function visibleForeshadows(): Foreshadow[] {
           <div class="knowledge-card-head">
             <span
               class="badge"
-              :class="{ ok: item.status === 'confirmed', warn: item.status === 'suspected' }"
+              :class="{ vermilion: item.status === 'confirmed', warn: item.status === 'suspected' }"
               >{{ statusLabel[item.status] }}</span
             >
             <span class="badge">{{ item.origin === "model" ? "模型" : "人工" }}</span>
             <span v-if="item.stale" class="badge warn">待更新</span>
             <span v-if="item.unsupported" class="badge warn">无证据</span>
-            <span class="muted">强度 {{ item.strength }}</span>
+            <StrengthMeter :value="item.strength" />
           </div>
           <p>{{ item.content }}</p>
           <p class="muted">
