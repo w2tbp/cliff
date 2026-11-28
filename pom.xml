@@ -13,7 +13,7 @@
 
     <groupId>com.cliff</groupId>
     <artifactId>cliff</artifactId>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
     <name>Cliff</name>
     <description>个人小说逆向工程工作台</description>
 
