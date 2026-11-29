@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { askConfirm } from "./confirm";
+import { NModal } from "naive-ui";
+import { askConfirm } from "../../../confirm";
 import {
   request,
   type ChapterAnalysis,
   type ChapterAnalysisResult,
-} from "./api";
+} from "../../../api";
 
 const props = defineProps<{
   bookId: string;
@@ -16,7 +17,7 @@ const emit = defineEmits<{
   saved: [view: ChapterAnalysis];
 }>();
 
-const dialog = ref<HTMLDialogElement>();
+const show = ref(false);
 const busy = ref(false);
 const error = ref("");
 const draft = ref<ChapterAnalysisResult | null>(null);
@@ -35,16 +36,20 @@ watch(
   (view) => {
     error.value = "";
     if (!view) {
-      dialog.value?.close();
+      show.value = false;
       draft.value = null;
       return;
     }
     draft.value = JSON.parse(JSON.stringify(view.result)) as ChapterAnalysisResult;
     hasConflict.value = draft.value.conflict !== null;
     hasHook.value = draft.value.hook !== null;
-    if (!dialog.value?.open) dialog.value?.showModal();
+    show.value = true;
   },
 );
+
+function onHidden() {
+  if (props.view) emit("close");
+}
 
 function cancel() {
   emit("close");
@@ -125,7 +130,14 @@ async function save() {
 </script>
 
 <template>
-  <dialog ref="dialog" class="edit-dialog" aria-labelledby="edit-title">
+  <NModal
+    v-model:show="show"
+    :mask-closable="!busy"
+    :close-on-esc="!busy"
+    :auto-focus="false"
+    @after-leave="onHidden"
+  >
+    <div class="modal-panel edit-dialog" aria-labelledby="edit-title">
     <div class="dialog-heading">
       <p class="eyebrow">EDIT ANALYSIS</p>
       <button class="close-button" aria-label="关闭校正" :disabled="busy" @click="cancel">
@@ -345,5 +357,6 @@ async function save() {
         </button>
       </div>
     </form>
-  </dialog>
+    </div>
+  </NModal>
 </template>

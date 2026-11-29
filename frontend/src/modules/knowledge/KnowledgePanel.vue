@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import StrengthMeter from "./StrengthMeter.vue";
-import { askConfirm } from "./confirm";
+import { NModal } from "naive-ui";
+import StrengthMeter from "../workspace/components/StrengthMeter.vue";
+import { askConfirm } from "../../confirm";
 import {
   request,
   type Chapter,
   type CharacterCard,
   type Foreshadow,
-} from "./api";
+} from "../../api";
 
 const props = defineProps<{ bookId: string }>();
 const emit = defineEmits<{
   locate: [chapterId: string, start: number, end: number];
 }>();
 
-const dialog = ref<HTMLDialogElement>();
+const show = ref(false);
 const tab = ref<"characters" | "foreshadows">("characters");
 const cards = ref<CharacterCard[]>([]);
 const foreshadows = ref<Foreshadow[]>([]);
@@ -49,12 +50,12 @@ function report(cause: unknown) {
 }
 
 async function open() {
-  dialog.value?.showModal();
+  show.value = true;
   await refresh();
 }
 
 function close() {
-  dialog.value?.close();
+  show.value = false;
 }
 
 defineExpose({ open, close });
@@ -287,7 +288,16 @@ function visibleForeshadows(): Foreshadow[] {
 </script>
 
 <template>
-  <dialog ref="dialog" class="knowledge-dialog" aria-labelledby="knowledge-title">
+  <NModal
+    v-model:show="show"
+    :mask-closable="!busy"
+    :close-on-esc="!busy"
+    :auto-focus="false"
+  >
+    <div
+      class="modal-panel knowledge-dialog"
+      aria-labelledby="knowledge-title"
+    >
     <div class="dialog-heading">
       <p class="eyebrow">KNOWLEDGE BASE</p>
       <button class="close-button" aria-label="关闭知识库" @click="close">
@@ -566,5 +576,6 @@ function visibleForeshadows(): Foreshadow[] {
         </li>
       </ul>
     </section>
-  </dialog>
+    </div>
+  </NModal>
 </template>

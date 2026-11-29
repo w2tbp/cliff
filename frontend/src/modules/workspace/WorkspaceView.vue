@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
-import AnalysisEditDialog from "./AnalysisEditDialog.vue";
-import KnowledgePanel from "./KnowledgePanel.vue";
-import ReportPanel from "./ReportPanel.vue";
-import StoryboardPanel from "./StoryboardPanel.vue";
-import StrengthMeter from "./StrengthMeter.vue";
-import { askConfirm } from "./confirm";
+import { NInput, NModal } from "naive-ui";
+import { useRouter } from "vue-router";
+import AnalysisEditDialog from "./components/AnalysisEditDialog.vue";
+import KnowledgePanel from "../knowledge/KnowledgePanel.vue";
+import ReportPanel from "../report/ReportPanel.vue";
+import StoryboardPanel from "../storyboard/StoryboardPanel.vue";
+import StrengthMeter from "./components/StrengthMeter.vue";
+import { askConfirm } from "../../confirm";
 import {
   ApiError,
   request,
@@ -21,10 +23,13 @@ import {
   type SearchResult,
   type Source,
   type SplitSuggestion,
-} from "./api";
+} from "../../api";
+import { useBooksStore } from "../../stores/books";
 
-const props = defineProps<{ book: Book }>();
-const emit = defineEmits<{ back: []; status: [status: Book["status"]] }>();
+const props = defineProps<{ bookId: string }>();
+const router = useRouter();
+const booksStore = useBooksStore();
+const book = ref<Book | null>(null);
 
 const source = ref<Source | null>(null);
 const chapters = ref<Chapter[]>([]);
@@ -43,7 +48,7 @@ const results = ref<SearchResult | null>(null);
 const mergeIds = ref<Set<string>>(new Set());
 const renameTarget = ref<Chapter | null>(null);
 const renameTitle = ref("");
-const renameDialog = ref<HTMLDialogElement>();
+const renameOpen = ref(false);
 const readerRef = ref<HTMLPreElement>();
 const markRef = ref<HTMLElement>();
 const splitCandidate = ref<number | null>(null);
@@ -132,20 +137,44 @@ function report(cause: unknown) {
   error.value = cause instanceof Error ? cause.message : "操作失败，请重试";
 }
 
+function setStatus(status: Book["status"]) {
+  booksStore.updateStatus(props.bookId, status);
+  if (book.value) book.value = { ...book.value, status };
+}
+
+async function loadBook() {
+  try {
+    book.value = await request<Book>(`/books/${props.bookId}`);
+    booksStore.replace(book.value);
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 401) {
+      void router.replace({ name: "login" });
+      return;
+    }
+    if (cause instanceof ApiError && cause.status === 404) {
+      void router.replace({ name: "library" });
+      return;
+    }
+    report(cause);
+  }
+}
+
+function backToLibrary() {
+  void router.push({ name: "library" });
+}
+
 async function load() {
   loading.value = true;
   error.value = "";
   try {
     try {
-      source.value = await request<Source>(`/books/${props.book.id}/source`);
+      source.value = await request<Source>(`/books/${props.bookId}/source`);
     } catch (cause) {
       if (!(cause instanceof ApiError && cause.code === "NO_SOURCE"))
         throw cause;
       source.value = null;
     }
-    chapters.value = await request<Chapter[]>(
-      `/books/${props.book.id}/chapters`,
-    );
+    chapters.value = await request<Chapter[]>(`/books/${props.bookId}/chapters`);
   } catch (cause) {
     report(cause);
   } finally {
@@ -199,7 +228,7 @@ async function doImport(replace: boolean) {
     if (encoding.value !== "auto" && !file.name.toLowerCase().endsWith(".epub"))
       form.append("encoding", encoding.value);
     if (replace) form.append("replace", "true");
-    source.value = await request<Source>(`/books/${props.book.id}/import`, {
+    source.value = await request<Source>(`/books/${props.bookId}/import`, {
       method: "POST",
       body: form,
     });
@@ -207,7 +236,7 @@ async function doImport(replace: boolean) {
     current.value = null;
     cleaning.value = null;
     results.value = null;
-    emit("status", "imported");
+    setStatus("imported");
     notice.value = `已导入 ${source.value.filename}（${source.value.encoding}），请核对下方开头内容`;
   });
 }
@@ -215,7 +244,7 @@ async function doImport(replace: boolean) {
 async function previewCleaning() {
   await run(async () => {
     cleaning.value = await request<CleaningPreview>(
-      `/books/${props.book.id}/cleaning/preview`,
+      `/books/${props.bookId}/cleaning/preview`,
     );
     selectedLines.value = new Set(cleaning.value.matches.map((m) => m.line));
   });
@@ -224,7 +253,7 @@ async function previewCleaning() {
 async function applyCleaning() {
   await run(async () => {
     const outcome = await request<{ removed: number; source: Source }>(
-      `/books/${props.book.id}/cleaning/apply`,
+      `/books/${props.bookId}/cleaning/apply`,
       {
         method: "POST",
         body: JSON.stringify({ lines: [...selectedLines.value] }),
@@ -249,14 +278,14 @@ async function doSplit(resplit: boolean) {
     return;
   await run(async () => {
     const outcome = await request<{ count: number; chapters: Chapter[] }>(
-      `/books/${props.book.id}/split`,
+      `/books/${props.bookId}/split`,
       { method: "POST" },
     );
     chapters.value = outcome.chapters;
     current.value = null;
     mergeIds.value = new Set();
     results.value = null;
-    emit("status", chapters.value.length > 0 ? "ready" : "imported");
+    setStatus(chapters.value.length > 0 ? "ready" : "imported");
     notice.value = `切章完成，共 ${outcome.count} 章；低置信与异常章节建议人工核对`;
   });
 }
@@ -267,7 +296,7 @@ async function openChapter(id: string, offset?: number, length?: number) {
 
 async function loadChapter(id: string, offset?: number, length?: number) {
   current.value = await request<ChapterContent>(
-    `/books/${props.book.id}/chapters/${id}/content`,
+    `/books/${props.bookId}/chapters/${id}/content`,
   );
   splitCandidate.value = null;
   highlight.value =
@@ -304,7 +333,7 @@ async function mergeSelected() {
     .map((chapter) => chapter.id);
   await run(async () => {
     chapters.value = await request<Chapter[]>(
-      `/books/${props.book.id}/chapters/merge`,
+      `/books/${props.bookId}/chapters/merge`,
       {
         method: "POST",
         body: JSON.stringify({ ids }),
@@ -324,7 +353,7 @@ async function mergeSelected() {
 function startRename(chapter: Chapter) {
   renameTarget.value = chapter;
   renameTitle.value = chapter.title;
-  renameDialog.value?.showModal();
+  renameOpen.value = true;
 }
 
 async function submitRename() {
@@ -332,7 +361,7 @@ async function submitRename() {
   const id = renameTarget.value.id;
   await run(async () => {
     const updated = await request<Chapter>(
-      `/books/${props.book.id}/chapters/${id}`,
+      `/books/${props.bookId}/chapters/${id}`,
       {
         method: "PATCH",
         body: JSON.stringify({ title: renameTitle.value.trim() }),
@@ -341,7 +370,7 @@ async function submitRename() {
     chapters.value = chapters.value.map((c) => (c.id === id ? updated : c));
     if (current.value?.chapter.id === id)
       current.value = { ...current.value, chapter: updated };
-    renameDialog.value?.close();
+    renameOpen.value = false;
   });
 }
 
@@ -353,7 +382,7 @@ async function move(chapter: Chapter, direction: -1 | 1) {
   [ids[index], ids[target]] = [ids[target], ids[index]];
   await run(async () => {
     chapters.value = await request<Chapter[]>(
-      `/books/${props.book.id}/chapters/reorder`,
+      `/books/${props.bookId}/chapters/reorder`,
       { method: "POST", body: JSON.stringify({ ids }) },
     );
   });
@@ -371,12 +400,12 @@ async function deleteChapter(chapter: Chapter) {
     return;
   await run(async () => {
     chapters.value = await request<Chapter[]>(
-      `/books/${props.book.id}/chapters/${chapter.id}`,
+      `/books/${props.bookId}/chapters/${chapter.id}`,
       { method: "DELETE" },
     );
     if (current.value?.chapter.id === chapter.id) current.value = null;
     else if (current.value) await loadChapter(current.value.chapter.id);
-    emit("status", chapters.value.length > 0 ? "ready" : "imported");
+    setStatus(chapters.value.length > 0 ? "ready" : "imported");
     notice.value = "章节已删除";
   });
 }
@@ -411,7 +440,7 @@ async function splitAtSelection() {
   const offset = splitCandidate.value;
   await run(async () => {
     chapters.value = await request<Chapter[]>(
-      `/books/${props.book.id}/chapters/${id}/split`,
+      `/books/${props.bookId}/chapters/${id}/split`,
       { method: "POST", body: JSON.stringify({ offset }) },
     );
     notice.value = "已按选择位置拆分为两章";
@@ -423,7 +452,7 @@ async function doSearch() {
   if (!query.value.trim()) return;
   await run(async () => {
     results.value = await request<SearchResult>(
-      `/books/${props.book.id}/search?q=${encodeURIComponent(query.value.trim())}`,
+      `/books/${props.bookId}/search?q=${encodeURIComponent(query.value.trim())}`,
     );
   });
 }
@@ -440,7 +469,7 @@ function step(direction: -1 | 1) {
 async function suggestSplit() {
   await run(async () => {
     suggestions.value = await request<SplitSuggestion>(
-      `/books/${props.book.id}/split/suggest`,
+      `/books/${props.bookId}/split/suggest`,
       { method: "POST" },
     );
     notice.value = `模型给出 ${suggestions.value.proposals.length} 个章节边界，请核对后应用`;
@@ -460,7 +489,7 @@ async function applySuggestions() {
     return;
   await run(async () => {
     chapters.value = await request<Chapter[]>(
-      `/books/${props.book.id}/split/apply`,
+      `/books/${props.bookId}/split/apply`,
       {
         method: "POST",
         body: JSON.stringify({
@@ -470,7 +499,7 @@ async function applySuggestions() {
     );
     suggestions.value = null;
     current.value = null;
-    emit("status", chapters.value.length > 0 ? "ready" : "imported");
+    setStatus(chapters.value.length > 0 ? "ready" : "imported");
     notice.value = `模型切章完成，共 ${chapters.value.length} 章`;
   });
 }
@@ -486,10 +515,10 @@ async function loadAnalysis(silent = false) {
   const previousStatus = analysisTask.value?.status;
   try {
     const data = await request<{
-      task: AnalysisTask | Record<never, never>;
+      task: AnalysisTask | null;
       chapters: AnalysisChapterRow[];
-    }>(`/books/${props.book.id}/analysis`);
-    analysisTask.value = "id" in data.task ? data.task : null;
+    }>(`/books/${props.bookId}/analysis`);
+    analysisTask.value = data.task;
     analysisRows.value = data.chapters;
     if (
       previousStatus === "running" &&
@@ -507,7 +536,7 @@ async function loadChapterAnalysis() {
   if (!showAnalysis.value || !current.value) return;
   try {
     chapterAnalysis.value = await request<ChapterAnalysis>(
-      `/books/${props.book.id}/analysis/chapters/${current.value.chapter.id}`,
+      `/books/${props.bookId}/analysis/chapters/${current.value.chapter.id}`,
     );
   } catch (cause) {
     if (!(cause instanceof ApiError && cause.code === "ANALYSIS_NOT_FOUND"))
@@ -534,7 +563,7 @@ async function toggleAnalysis() {
 async function loadEstimate() {
   await run(async () => {
     estimate.value = await request<AnalysisEstimate>(
-      `/books/${props.book.id}/analysis/estimate`,
+      `/books/${props.bookId}/analysis/estimate`,
       { method: "POST" },
     );
   });
@@ -549,7 +578,7 @@ async function startAnalysis() {
   }
   await run(async () => {
     analysisTask.value = await request<AnalysisTask>(
-      `/books/${props.book.id}/analysis/start`,
+      `/books/${props.bookId}/analysis/start`,
       { method: "POST", body: JSON.stringify({ budget }) },
     );
     notice.value = "分析任务已启动，可离开页面，进度会持续保存";
@@ -561,7 +590,7 @@ async function cancelAnalysis() {
   if (!analysisTask.value) return;
   await run(async () => {
     analysisTask.value = await request<AnalysisTask>(
-      `/books/${props.book.id}/analysis/${analysisTask.value!.id}/cancel`,
+      `/books/${props.bookId}/analysis/${analysisTask.value!.id}/cancel`,
       { method: "POST" },
     );
     notice.value = "任务已取消，已完成结果保留";
@@ -573,7 +602,7 @@ async function retryAnalysis() {
   if (!analysisTask.value) return;
   await run(async () => {
     analysisTask.value = await request<AnalysisTask>(
-      `/books/${props.book.id}/analysis/${analysisTask.value!.id}/retry`,
+      `/books/${props.bookId}/analysis/${analysisTask.value!.id}/retry`,
       { method: "POST" },
     );
     notice.value = "已重新执行未完成章节";
@@ -603,7 +632,7 @@ async function revertEdit() {
     return;
   await run(async () => {
     await request(
-      `/books/${props.book.id}/analysis/chapters/${current.value!.chapter.id}/edit`,
+      `/books/${props.bookId}/analysis/chapters/${current.value!.chapter.id}/edit`,
       { method: "DELETE" },
     );
     notice.value = "已回退到 AI 原版结果";
@@ -625,7 +654,7 @@ async function deleteBook() {
   if (busy.value) return;
   if (
     !(await askConfirm({
-      title: `删除《${props.book.title}》？`,
+      title: `删除《${book.value?.title ?? ""}》？`,
       message: "原文、分析结果与知识库会一并删除，且不可恢复。",
       confirmLabel: "删除书籍",
       danger: true,
@@ -635,8 +664,8 @@ async function deleteBook() {
   busy.value = true;
   error.value = "";
   try {
-    await request(`/books/${props.book.id}`, { method: "DELETE" });
-    emit("back");
+    await request(`/books/${props.bookId}`, { method: "DELETE" });
+    void backToLibrary();
   } catch (cause) {
     report(cause);
   } finally {
@@ -651,17 +680,22 @@ watch(
 
 onUnmounted(() => window.clearTimeout(pollTimer));
 
+void loadBook();
 load();
 </script>
 
 <template>
-  <section class="book-workspace">
+  <main class="workspace">
+    <div v-if="!book" class="loading-state" aria-live="polite">
+      <span class="loading-line"></span>正在加载书籍…
+    </div>
+    <section v-else class="book-workspace">
     <div class="workspace-heading">
       <div>
-        <button class="text-button" @click="emit('back')">← 返回书库</button>
-        <h1>{{ book.title }}</h1>
+        <button class="text-button" @click="backToLibrary">← 返回书库</button>
+        <h1>{{ book?.title }}</h1>
         <p class="muted">
-          {{ book.author || "作者未填写" }} · {{ statusLabel
+          {{ book?.author || "作者未填写" }} · {{ statusLabel
           }}<template v-if="source">
             · {{ source.charCount.toLocaleString() }} 字</template
           >
@@ -1404,65 +1438,70 @@ load();
 
     <KnowledgePanel
       ref="knowledgePanel"
-      :book-id="props.book.id"
+      :book-id="props.bookId"
       @locate="locateFromKnowledge"
     />
     <ReportPanel
       ref="reportPanel"
-      :book-id="props.book.id"
+      :book-id="props.bookId"
       @locate="(id: string) => void openChapter(id)"
     />
     <StoryboardPanel
       ref="storyboardPanel"
-      :book-id="props.book.id"
-      :book-title="props.book.title"
+      :book-id="props.bookId"
+      :book-title="book?.title ?? ''"
       @locate="(id: string) => void openChapter(id)"
     />
     <AnalysisEditDialog
-      :book-id="props.book.id"
+      :book-id="props.bookId"
       :view="editView"
       @close="editView = null"
       @saved="onEditSaved"
     />
 
-    <dialog ref="renameDialog" aria-labelledby="rename-title">
-      <div class="dialog-heading">
-        <p class="eyebrow">RENAME CHAPTER</p>
-        <button
-          class="close-button"
-          aria-label="关闭改题"
-          :disabled="busy"
-          @click="renameDialog?.close()"
-        >
-          ×
-        </button>
-      </div>
-      <h2 id="rename-title">修改章节标题</h2>
-      <form class="stack dialog-form" @submit.prevent="submitRename">
-        <label
-          >标题<input
-            v-model="renameTitle"
-            maxlength="120"
-            required
-            :disabled="busy"
-        /></label>
-        <div class="dialog-actions">
+    <NModal
+      v-model:show="renameOpen"
+      :mask-closable="!busy"
+      :close-on-esc="!busy"
+      :auto-focus="false"
+    >
+      <div class="modal-panel" aria-labelledby="rename-title">
+        <div class="dialog-heading">
+          <p class="eyebrow">RENAME CHAPTER</p>
           <button
-            type="button"
-            class="secondary-button"
+            class="close-button"
+            aria-label="关闭改题"
             :disabled="busy"
-            @click="renameDialog?.close()"
+            @click="renameOpen = false"
           >
-            取消</button
-          ><button
-            class="primary-button"
-            type="submit"
-            :disabled="busy || !renameTitle.trim()"
-          >
-            保存
+            ×
           </button>
         </div>
-      </form>
-    </dialog>
-  </section>
+        <h2 id="rename-title">修改章节标题</h2>
+        <form class="stack dialog-form" @submit.prevent="submitRename">
+          <label
+            >标题
+            <NInput
+              v-model:value="renameTitle"
+              :input-props="{ maxlength: 120, required: true }"
+              :disabled="busy"
+            />
+          </label>
+          <div class="dialog-actions">
+            <NButton :disabled="busy" @click="renameOpen = false">
+              取消
+            </NButton>
+            <NButton
+              type="primary"
+              attr-type="submit"
+              :disabled="busy || !renameTitle.trim()"
+            >
+              保存
+            </NButton>
+          </div>
+        </form>
+      </div>
+    </NModal>
+    </section>
+  </main>
 </template>

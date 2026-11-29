@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from "vue";
-import { askConfirm } from "./confirm";
+import { NModal } from "naive-ui";
+import { askConfirm } from "../../confirm";
 import {
   request,
   type StoryboardEstimate,
@@ -8,12 +9,12 @@ import {
   type StoryboardScene,
   type StoryboardTask,
   type StoryboardView,
-} from "./api";
+} from "../../api";
 
 const props = defineProps<{ bookId: string; bookTitle: string }>();
 const emit = defineEmits<{ locate: [chapterId: string] }>();
 
-const dialog = ref<HTMLDialogElement>();
+const show = ref(false);
 const view = ref<StoryboardView | null>(null);
 const estimate = ref<StoryboardEstimate | null>(null);
 const loading = ref(false);
@@ -119,7 +120,7 @@ function open() {
   fullscreen.value = false;
   window.clearTimeout(pollTimer);
   view.value = null;
-  dialog.value?.showModal();
+  show.value = true;
   void (async () => {
     await load();
     await refreshEstimate();
@@ -127,10 +128,10 @@ function open() {
 }
 
 function close() {
-  dialog.value?.close();
+  show.value = false;
 }
 
-function onDialogClose() {
+function onHidden() {
   window.clearTimeout(pollTimer);
   fullscreen.value = false;
 }
@@ -400,13 +401,19 @@ defineExpose({ open, close });
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="storyboard-dialog"
-    :class="{ 'board-fullscreen': fullscreen }"
-    aria-labelledby="storyboard-title"
-    @close="onDialogClose"
+  <NModal
+    v-model:show="show"
+    :mask-closable="!busy && !fullscreen"
+    :close-on-esc="!busy"
+    :auto-focus="false"
+    :style="fullscreen ? { width: '100vw', maxWidth: '100vw' } : undefined"
+    @after-leave="onHidden"
   >
+    <div
+      class="modal-panel storyboard-dialog"
+      :class="{ 'board-fullscreen': fullscreen }"
+      aria-labelledby="storyboard-title"
+    >
     <div class="dialog-heading">
       <p class="eyebrow">STORYBOARD · SWIMLANES</p>
       <div class="storyboard-head-actions">
@@ -685,5 +692,6 @@ defineExpose({ open, close });
         <p class="muted">尚未生成故事板；先预估成本，再开始结构分析。</p>
       </section>
     </template>
-  </dialog>
+    </div>
+  </NModal>
 </template>

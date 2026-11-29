@@ -727,6 +727,24 @@ dialog::backdrop {
   background: #1f282366;
   backdrop-filter: blur(3px);
 }
+.modal-panel {
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 30px;
+  background: #f5f7f1;
+  color: #1f2823;
+  box-shadow: 0 25px 90px #1f282333;
+  text-align: left;
+}
+.modal-panel h2 {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  margin-bottom: 10px;
+}
 .dialog-heading {
   display: flex;
   align-items: center;

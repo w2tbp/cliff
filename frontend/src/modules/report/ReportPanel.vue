@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import StrengthMeter from "./StrengthMeter.vue";
-import { askConfirm } from "./confirm";
-import { request, type ReportView } from "./api";
+import { NModal } from "naive-ui";
+import StrengthMeter from "../workspace/components/StrengthMeter.vue";
+import { askConfirm } from "../../confirm";
+import { request, type ReportView } from "../../api";
 
 const props = defineProps<{ bookId: string }>();
 const emit = defineEmits<{ locate: [chapterId: string] }>();
 
-const dialog = ref<HTMLDialogElement>();
+const show = ref(false);
 const report = ref<ReportView | null>(null);
 const loading = ref(false);
 const busy = ref(false);
@@ -35,12 +36,12 @@ async function load() {
 function open() {
   editing.value = false;
   notice.value = "";
-  dialog.value?.showModal();
+  show.value = true;
   void load();
 }
 
 function close() {
-  dialog.value?.close();
+  show.value = false;
 }
 
 function startEdit() {
@@ -102,7 +103,7 @@ async function resetEdit() {
 
 function download(kind: "report.md" | "data.json") {
   window.location.href =
-    `/api/books/${props.bookId}/export/${kind}?quotes=${quotes.value}&excerpts=${excerpts.value}`;
+    `/api/v1/books/${props.bookId}/export/${kind}?quotes=${quotes.value}&excerpts=${excerpts.value}`;
 }
 
 function jump(chapterId: string) {
@@ -114,7 +115,13 @@ defineExpose({ open, close });
 </script>
 
 <template>
-  <dialog ref="dialog" class="report-dialog" aria-labelledby="report-title">
+  <NModal
+    v-model:show="show"
+    :mask-closable="!busy"
+    :close-on-esc="!busy"
+    :auto-focus="false"
+  >
+    <div class="modal-panel report-dialog" aria-labelledby="report-title">
     <div class="dialog-heading">
       <p class="eyebrow">REPORT &amp; EXPORT</p>
       <button class="close-button" aria-label="关闭报告" @click="close">×</button>
@@ -259,5 +266,6 @@ defineExpose({ open, close });
       </div>
     </template>
     <p v-else-if="error" class="error-message" role="alert">{{ error }}</p>
-  </dialog>
+    </div>
+  </NModal>
 </template>

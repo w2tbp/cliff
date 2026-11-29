@@ -36,7 +36,7 @@ export async function encryptPayload(
 }
 
 async function loadParams(): Promise<CryptoParams> {
-  const response = await fetch("/api/crypto/params", {
+  const response = await fetch("/api/v1/crypto/params", {
     credentials: "same-origin",
     cache: "no-store",
   });
