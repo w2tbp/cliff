@@ -42,9 +42,9 @@ spring:
           no-cache: true
 cliff:
   data-dir: ${CLIFF_DATA_DIR:./data}
-  require-tls: true
   registration-open: ${CLIFF_REGISTRATION_OPEN:false}
   auth-attempts-per-window: 10
+  transport-encryption: ${CLIFF_TRANSPORT_ENCRYPTION:true}
 logging:
   level:
     root: INFO

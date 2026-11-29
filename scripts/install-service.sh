@@ -74,6 +74,7 @@ CLIFF_REGISTRATION_OPEN=false
 JAVA_BIN=$java_bin
 JAVA_OPTS="-Xms128m -Xmx768m"
 SPRING_CONFIG_ADDITIONAL_LOCATION=optional:file:/etc/cliff/
+# 登录/注册/模型设置请求体默认使用 X25519 + AES-256-GCM 自动加密，无需配置
 EOF
 chown root:cliff /etc/cliff/runtime.env
 chmod 640 /etc/cliff/runtime.env
@@ -142,4 +143,5 @@ systemctl enable --now cliff.service
 systemctl enable --now cliff-backup.timer
 printf '服务已注册，端口 %s；日志: journalctl -u cliff -f\n' "$port"
 printf '端口等本地配置: /etc/cliff/runtime.env；修改后执行 systemctl restart cliff。\n'
-printf '默认仅监听回环地址并拒绝明文请求；公网启用前须配置 TLS，不要通过公开 HTTP 传输敏感信息。\n'
+printf '默认允许明文 HTTP，仅建议在可信内网使用；公网暴露前必须由前置代理配置 TLS。\n'
+printf '登录/注册/模型设置请求体已默认自动加密，无需额外配置。\n'

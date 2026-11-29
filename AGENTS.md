@@ -74,7 +74,7 @@ docs/                         # 项目知识（见下方索引）
 
 ### 安全红线（不可违反）
 1. **DeepSeek Key 保密**：真实 Key 只在用户环境变量 DS_CLIFF；不得打印、落盘、入日志、入 git；验证只报告长度/前缀；读取与传递方式见 docs/development.md。
-2. **不明文传输密码等敏感信息**：密码 BCrypt、会话 HttpOnly Cookie、Key 加密存储只回显掩码；任何接口不得回显密码/Key。
+2. **敏感信息保护**：密码 BCrypt、会话 HttpOnly Cookie、Key 加密存储只回显掩码；任何接口不得回显密码/Key。登录、注册与模型设置的请求体默认使用 X25519 + AES-256-GCM 应用层加密（`cliff.transport-encryption`，默认开启；`CLIFF_TRANSPORT_ENCRYPTION=false` 仅供本地调试）。默认部署允许内网明文（2026-11-29 用户决策），禁止将服务直接暴露公网明文，公网须自行配置 TLS。
 3. SSRF：模型 baseUrl 必须过 ModelEndpointGuard。
 4. 用户原文与分析数据只存私有数据目录，不进静态资源、不进日志。
 5. 越权防护：书籍接口先 `books.get(ownerId, bookId)`。

@@ -10,6 +10,15 @@
 - 业务异常用 `ApiException(HttpStatus, code, message)` 抛出；code 用大写下划线机器码，message 用中文。
 - 分页暂无；列表全量返回（书籍/章节规模有限）。搜索 `GET …/search?q=` 返回 total + hits（前 50）。
 
+## 关键请求加密（默认开启）
+
+服务启动时生成临时 X25519 密钥对；`CLIFF_TRANSPORT_ENCRYPTION=false`（或 `cliff.transport-encryption=false`）可关闭，仅建议本地调试使用。
+
+- `GET /api/crypto/params`（免鉴权）→ `{enabled, algorithm, publicKey}`；`algorithm` 为 `X25519-HKDF-SHA256-AES-256-GCM`，`publicKey` 为 base64 原始 32 字节；关闭时 `algorithm`/`publicKey` 为 null。
+- 受保护请求：`POST /api/auth/login`、`POST /api/auth/register`、`PUT /api/model/settings`。启用后请求体必须是信封 `{"v":2,"epk":"<base64>","iv":"<base64>","ct":"<base64>"}`：浏览器生成临时 X25519 密钥对，与服务端公钥 ECDH，HKDF-SHA256（32 字节零盐、info `cliff-transport-v2`）派生 32 字节密钥，AES-256-GCM 加密，AAD 为 `"<METHOD> /api/path"`。
+- 失败语义：非信封或版本不符 → 400 `CRYPTO_REQUIRED`；解密/AAD 校验失败或公钥非法 → 400 `CRYPTO_INVALID`；加密体超过 64KB → 413 `PAYLOAD_TOO_LARGE`。
+- 前端在每次受保护请求前现取 params，服务重启更换临时密钥无需用户操作。该加密只覆盖上述请求体，页面、Cookie 与其余 API 仍依赖内网或 TLS 保护，不能防主动中间人。
+
 ## 端点清单
 
 ### 认证 /api/auth
@@ -17,8 +26,8 @@
 | --- | --- | --- |
 | GET | /status | 注册开关与登录态 |
 | GET | /csrf | CSRF token |
-| POST | /register | 注册（首个账号后关闭，403） |
-| POST | /login | 登录（限流窗口 cliff.auth-attempts-per-window） |
+| POST | /register | 注册（首个账号后关闭，403；请求体须为 v2 加密信封） |
+| POST | /login | 登录（限流窗口 cliff.auth-attempts-per-window；请求体须为 v2 加密信封） |
 | GET | /me | 当前用户 |
 | POST | /logout | 退出 |
 
@@ -40,7 +49,7 @@ GET（列表）、POST（创建）、GET /{id}、DELETE /{id}（彻底删除：�
 GET /chapters、GET /chapters/{id}/content、PATCH /chapters/{id}（改题）、POST /chapters/merge {ids}、POST /chapters/{id}/split {offset}、DELETE /chapters/{id}、POST /chapters/reorder {ids}、GET /search?q=。
 
 ### 模型 /api/model
-GET /settings（Key 掩码）、PUT /settings、DELETE /key、POST /test（连通性测试）。
+GET /settings（Key 掩码）、PUT /settings（请求体须为 v2 加密信封）、DELETE /key、POST /test（连通性测试）。
 
 ### 分析 /api/books/{bookId}/analysis
 GET（最近任务 + 章节行）、POST /estimate、POST /start {budget?}（0<budget≤10000）、POST /{taskId}/cancel、POST /{taskId}/retry、GET /chapters/{chapterId}、PUT /chapters/{chapterId}/edit {result}、DELETE /chapters/{chapterId}/edit（恢复 AI 结果）。

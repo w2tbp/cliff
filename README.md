@@ -45,7 +45,7 @@ sudo bash scripts/install-service.sh --jar /path/to/cliff.jar --port 8080 --data
 bash scripts/run.sh --jar /path/to/cliff.jar --port 8080 --data-dir /var/lib/cliff
 ```
 
-生产默认要求 TLS（证书与防火墙由运维自行配置，脚本不改防火墙）。
+默认允许明文 HTTP，仅限可信内网使用；公网访问请自行在前置代理配置 HTTPS。登录、注册与模型设置的请求体默认使用 X25519 密钥交换 + AES-256-GCM 应用层加密，浏览器自动完成，无需配置；该功能只保护这三个请求体，不能替代 TLS。本地调试如需关闭，启动前设置 `CLIFF_TRANSPORT_ENCRYPTION=false`。
 
 ### 备份与恢复
 

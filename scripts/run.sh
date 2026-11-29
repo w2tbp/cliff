@@ -11,7 +11,8 @@ dev=false
 
 usage() {
   printf '用法: bash scripts/run.sh [--jar 文件] [--port 8080] [--data-dir 目录] [--dev]\n'
-  printf '生产默认要求 TLS；--dev 仅监听 127.0.0.1，供本机或加密隧道调试。\n'
+  printf '默认允许内网明文 HTTP（不要暴露公网）；登录/注册/模型设置请求体默认自动加密。\n'
+  printf '本地调试可设 CLIFF_TRANSPORT_ENCRYPTION=false 关闭加密；--dev 仅监听 127.0.0.1 且默认关闭加密。\n'
 }
 
 while (($#)); do

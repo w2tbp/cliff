@@ -21,6 +21,7 @@ mvn -Pweb clean package -Dnpm.executable=D:/tools/nvm/v22.19.0/npm.cmd
 - 只改前端时热刷新：`rm -rf target/classes/static && mkdir -p target/classes/static && cp -r frontend/dist/. target/classes/static/`；改后端类必须重启 java。
 - API 调试：cookie jar 保存会话；GET /api/auth/csrf 取 token，非 GET 带 X-CSRF-TOKEN。
 - 测试额外账号：首账号后注册关闭，用 jdbc 直插 accounts（BCrypt hash）+ POST /api/auth/login。
+- 关键请求加密（默认开启）：登录/注册/模型设置请求体由浏览器用服务端 X25519 公钥自动加密，无需口令或配置。`application-dev.yml` 默认关闭，故 `--dev` 本地运行走明文；需要本地验证加密链路时加环境变量 `CLIFF_TRANSPORT_ENCRYPTION=true`（优先级高于 dev 配置）。该加密只覆盖三个请求体，页面、Cookie 与其余 API 仍是明文，不能替代 TLS。
 
 ## 已知陷阱速查
 
@@ -34,7 +35,7 @@ mvn -Pweb clean package -Dnpm.executable=D:/tools/nvm/v22.19.0/npm.cmd
 
 ## 验收基线
 
-- 全量 `mvn test` 全绿（当前 56 个）；`python scripts/test_backup.py`、`python scripts/test_restore.py` 共 6/6。
+- 全量 `mvn test` 全绿（当前 71 个）；`python scripts/test_backup.py`、`python scripts/test_restore.py` 共 6/6。
 - 浏览器验收走真实流程：注册/登录 → 导入（含 EPUB）→ 清洗 → 切章/校正 → 分析 → 故事板 → 知识库 → 报告/导出/删除；控制台零报错（导入前 /source 的 404 NO_SOURCE 属预期）。
 - 真实书素材：《食南之徒》EPUB（用户本机 `F:/documentes/电子书/小说/马伯庸/`），基准约 17.4 万字、16 章；用真实 Key 跑分析前控制章数与预算，花费要报告。
 - 性能基线：500 章导出 <5s，百万字搜索 <500ms（ReportIntegrationTest / ManuscriptIntegrationTest）。

@@ -3,12 +3,10 @@ package com.cliff.config;
 import com.cliff.auth.AuthRateLimitFilter;
 import com.cliff.web.ApiError;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.util.Arrays;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
-import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -38,24 +36,18 @@ public class SecurityConfig {
     }
 
     @Bean
-    DefaultCookieSerializer cookieSerializer(CliffProperties properties) {
+    DefaultCookieSerializer cookieSerializer() {
         var cookies = new DefaultCookieSerializer();
         cookies.setCookieName("CLIFF_SESSION");
         cookies.setCookiePath("/");
         cookies.setUseHttpOnlyCookie(true);
-        cookies.setUseSecureCookie(properties.requireTls());
         cookies.setSameSite("Strict");
         return cookies;
     }
 
     @Bean
-    FilterRegistrationBean<TransportFilter> transportFilter(CliffProperties properties,
-                                                            Environment environment, ObjectMapper mapper) {
-        if (!properties.requireTls() && (!Arrays.asList(environment.getActiveProfiles()).contains("dev")
-                || !"127.0.0.1".equals(environment.getProperty("server.address")))) {
-            throw new IllegalStateException("HTTP debugging requires the dev profile bound to 127.0.0.1");
-        }
-        var registration = new FilterRegistrationBean<>(new TransportFilter(properties.requireTls(), mapper));
+    FilterRegistrationBean<TransportFilter> transportFilter(ObjectMapper mapper) {
+        var registration = new FilterRegistrationBean<>(new TransportFilter(mapper));
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
         return registration;
     }
@@ -69,13 +61,20 @@ public class SecurityConfig {
     }
 
     @Bean
+    FilterRegistrationBean<TransportCryptoFilter> transportCryptoFilter(TransportCrypto crypto, ObjectMapper mapper) {
+        var registration = new FilterRegistrationBean<>(new TransportCryptoFilter(crypto, mapper));
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 3);
+        return registration;
+    }
+
+    @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contexts,
                                              CsrfTokenRepository csrfTokens,
                                              ObjectMapper mapper) throws Exception {
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/status", "/api/auth/csrf", "/api/auth/login",
-                                "/api/auth/register", "/api/health").permitAll()
+                                "/api/auth/register", "/api/crypto/params", "/api/health").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .requestMatchers("/", "/index.html", "/assets/**", "/favicon.svg", "/error").permitAll()
                         .anyRequest().denyAll())

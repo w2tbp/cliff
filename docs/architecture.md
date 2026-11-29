@@ -72,7 +72,8 @@ data-dir/
 - 归属校验：所有书籍接口先 `books.get(ownerId, bookId)`（他人 403、不存在 404）。
 - BYOK Key：AES-GCM 加密存 model_settings（key_cipher/key_nonce），主密钥在 private/model.key；接口只回显掩码。
 - SSRF：ModelEndpointGuard 校验 baseUrl（禁内网/回环/非 http(s)，HttpClient 禁重定向）。
-- 传输：生产要求 TLS（运维配置）；`run.sh --dev` 仅监听 127.0.0.1。
+- 传输：默认允许明文 HTTP（仅限可信内网或回环）；应用不做运行时 TLS 强制，公网必须由前置代理终止 TLS。
+- 关键请求加密（默认开启）：服务启动生成临时 X25519 密钥对，`GET /api/crypto/params` 公开公钥；浏览器为每个受保护请求生成临时密钥对，ECDH → HKDF-SHA256 → AES-256-GCM（AAD 绑定方法与路径），信封 v2 携带 epk/iv/ct。覆盖登录、注册与模型设置三个请求体；每次请求现取参数，服务重启换钥对浏览器透明。该层只降低被动局域网嗅探风险，不防主动中间人，不替代 TLS。
 - 日志不输出书名、原文、Key 等用户数据。
 
 ## 部署

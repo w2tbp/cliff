@@ -1,4 +1,4 @@
 server:
   address: 127.0.0.1
 cliff:
-  require-tls: false
+  transport-encryption: false

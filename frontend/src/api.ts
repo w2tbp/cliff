@@ -1,3 +1,5 @@
+import { encryptPayload } from "./transport";
+
 export interface Account {
   id: string;
   username: string;
@@ -277,6 +279,12 @@ export class ApiError extends Error {
   }
 }
 
+const ENCRYPTED_PATHS = new Set([
+  "/auth/login",
+  "/auth/register",
+  "/model/settings",
+]);
+
 let csrf: { token: string; headerName: string } | null = null;
 
 export async function refreshCsrf(): Promise<void> {
@@ -288,8 +296,20 @@ export async function request<T>(
   options: RequestInit = {},
   csrfRetried = false,
 ): Promise<T> {
+  let body = options.body;
+  if (typeof body === "string" && ENCRYPTED_PATHS.has(path)) {
+    try {
+      body = await encryptPayload(
+        `/api${path}`,
+        (options.method ?? "POST").toUpperCase(),
+        body,
+      );
+    } catch {
+      throw new ApiError(0, "CRYPTO_UNAVAILABLE", "请求加密失败，请刷新页面后重试");
+    }
+  }
   const headers = new Headers(options.headers);
-  if (options.body && !(options.body instanceof FormData))
+  if (body && !(body instanceof FormData))
     headers.set("Content-Type", "application/json");
   if (options.method && options.method !== "GET") {
     if (!csrf) await refreshCsrf();
@@ -299,6 +319,7 @@ export async function request<T>(
   try {
     response = await fetch(`/api${path}`, {
       ...options,
+      body,
       headers,
       credentials: "same-origin",
       cache: "no-store",

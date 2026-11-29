@@ -11,7 +11,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("cliff")
 public record CliffProperties(
         @NotNull Path dataDir,
-        boolean requireTls,
         boolean registrationOpen,
-        @Min(1) @Max(1000) int authAttemptsPerWindow) {
+        @Min(1) @Max(1000) int authAttemptsPerWindow,
+        boolean transportEncryption) {
 }
