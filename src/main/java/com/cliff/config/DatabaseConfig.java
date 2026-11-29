@@ -1,6 +1,6 @@
 package com.cliff.config;
 
-import com.cliff.storage.PrivateStorage;
+import com.cliff.infrastructure.storage.PrivateStorage;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import javax.sql.DataSource;

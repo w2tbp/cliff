@@ -1,6 +1,6 @@
 package com.cliff.knowledge;
 
-import com.cliff.model.ModelEndpointGuard;
+import com.cliff.ai.domain.ModelEndpointGuard;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -89,7 +89,7 @@ class KnowledgeIntegrationTest {
     void charactersAggregateConfirmMergeAndKeepTombstone() throws Exception {
         var client = bootstrap("keeper");
         String bookId = analyzedBook(client, "people");
-        var cards = json(client.get("/api/books/" + bookId + "/knowledge/characters"));
+        var cards = json(client.get("/api/v1/books/" + bookId + "/knowledge/characters"));
         assertThat(cards).hasSize(1);
         var card = cards.get(0);
         assertThat(card.get("name").asText()).isEqualTo("翠翠");
@@ -98,44 +98,44 @@ class KnowledgeIntegrationTest {
         assertThat(card.get("stale").asBoolean()).isFalse();
         JsonNode appearance = card.get("appearances").get(1);
         String chapterId = appearance.get("chapterId").asText();
-        String content = json(client.get("/api/books/" + bookId + "/chapters/" + chapterId + "/content"))
+        String content = json(client.get("/api/v1/books/" + bookId + "/chapters/" + chapterId + "/content"))
                 .get("content").asText();
         JsonNode evidence = appearance.get("evidence");
         assertThat(content.substring(evidence.get("start").asInt(), evidence.get("end").asInt()))
                 .isEqualTo("翠翠在河边等船。");
 
         String cardId = card.get("id").asText();
-        var confirmed = json(client.patch("/api/books/" + bookId + "/knowledge/characters/" + cardId,
+        var confirmed = json(client.patch("/api/v1/books/" + bookId + "/knowledge/characters/" + cardId,
                 Map.of("identity", "渡船少女", "userConfirmed", true)));
         assertThat(confirmed.get("identity").asText()).isEqualTo("渡船少女");
         assertThat(confirmed.get("userConfirmed").asBoolean()).isTrue();
 
-        var created = client.post("/api/books/" + bookId + "/knowledge/characters",
+        var created = client.post("/api/v1/books/" + bookId + "/knowledge/characters",
                 Map.of("name", "爷爷", "aliases", java.util.List.of("老船夫"), "identity", "摆渡人"));
         assertThat(created.statusCode()).isEqualTo(201);
         assertThat(json(created).get("userConfirmed").asBoolean()).isTrue();
-        assertThat(client.post("/api/books/" + bookId + "/knowledge/characters",
+        assertThat(client.post("/api/v1/books/" + bookId + "/knowledge/characters",
                 Map.of("name", "爷爷")).statusCode()).isEqualTo(409);
 
-        var alias = json(client.post("/api/books/" + bookId + "/knowledge/characters",
+        var alias = json(client.post("/api/v1/books/" + bookId + "/knowledge/characters",
                 Map.of("name", "翠翠儿", "aliases", java.util.List.of())));
-        var merged = json(client.post("/api/books/" + bookId + "/knowledge/characters/"
+        var merged = json(client.post("/api/v1/books/" + bookId + "/knowledge/characters/"
                 + alias.get("id").asText() + "/merge", Map.of("targetId", cardId)));
         assertThat(merged.get("aliases")).hasSize(1);
         assertThat(merged.get("aliases").get(0).asText()).isEqualTo("翠翠儿");
-        var afterMerge = json(client.get("/api/books/" + bookId + "/knowledge/characters"));
+        var afterMerge = json(client.get("/api/v1/books/" + bookId + "/knowledge/characters"));
         assertThat(afterMerge).hasSize(2);
-        assertThat(client.post("/api/books/" + bookId + "/knowledge/characters/" + cardId + "/merge",
+        assertThat(client.post("/api/v1/books/" + bookId + "/knowledge/characters/" + cardId + "/merge",
                 Map.of("targetId", cardId)).statusCode()).isEqualTo(400);
 
-        assertThat(client.delete("/api/books/" + bookId + "/knowledge/characters/" + cardId).statusCode())
+        assertThat(client.delete("/api/v1/books/" + bookId + "/knowledge/characters/" + cardId).statusCode())
                 .isEqualTo(204);
-        var afterDelete = json(client.get("/api/books/" + bookId + "/knowledge/characters"));
+        var afterDelete = json(client.get("/api/v1/books/" + bookId + "/knowledge/characters"));
         assertThat(afterDelete).hasSize(1);
         assertThat(afterDelete.get(0).get("name").asText()).isEqualTo("爷爷");
         assertThat(jdbc.queryForObject("SELECT status FROM knowledge_characters WHERE id = ?", String.class, cardId))
                 .isEqualTo("deleted");
-        var revived = json(client.post("/api/books/" + bookId + "/knowledge/characters", Map.of("name", "翠翠")));
+        var revived = json(client.post("/api/v1/books/" + bookId + "/knowledge/characters", Map.of("name", "翠翠")));
         assertThat(revived.get("id").asText()).isEqualTo(cardId);
         assertThat(revived.get("userConfirmed").asBoolean()).isTrue();
     }
@@ -144,7 +144,7 @@ class KnowledgeIntegrationTest {
     void foreshadowsSyncDecideEditAndManualAdd() throws Exception {
         var client = bootstrap("shadow");
         String bookId = analyzedBook(client, "foreshadow");
-        var list = json(client.get("/api/books/" + bookId + "/knowledge/foreshadows"));
+        var list = json(client.get("/api/v1/books/" + bookId + "/knowledge/foreshadows"));
         assertThat(list).hasSize(4);
         list.forEach(item -> {
             assertThat(item.get("status").asText()).isEqualTo("suspected");
@@ -153,52 +153,52 @@ class KnowledgeIntegrationTest {
         });
         String firstId = list.get(1).get("id").asText();
         String chapterId = list.get(1).get("chapterId").asText();
-        String content = json(client.get("/api/books/" + bookId + "/chapters/" + chapterId + "/content"))
+        String content = json(client.get("/api/v1/books/" + bookId + "/chapters/" + chapterId + "/content"))
                 .get("content").asText();
         JsonNode evidence = list.get(1).get("evidence");
         assertThat(content.substring(evidence.get("start").asInt(), evidence.get("end").asInt()))
                 .isEqualTo("翠翠在河边等船。");
         assertThat(list.get(0).get("unsupported").asBoolean()).isTrue();
 
-        assertThat(json(client.post("/api/books/" + bookId + "/knowledge/foreshadows/" + firstId + "/decide",
+        assertThat(json(client.post("/api/v1/books/" + bookId + "/knowledge/foreshadows/" + firstId + "/decide",
                 Map.of("decision", "confirmed"))).get("status").asText()).isEqualTo("confirmed");
-        assertThat(json(client.post("/api/books/" + bookId + "/knowledge/foreshadows/"
+        assertThat(json(client.post("/api/v1/books/" + bookId + "/knowledge/foreshadows/"
                 + list.get(2).get("id").asText() + "/decide",
                 Map.of("decision", "rejected"))).get("status").asText()).isEqualTo("rejected");
-        assertThat(client.post("/api/books/" + bookId + "/knowledge/foreshadows/" + firstId + "/decide",
+        assertThat(client.post("/api/v1/books/" + bookId + "/knowledge/foreshadows/" + firstId + "/decide",
                 Map.of("decision", "maybe")).statusCode()).isEqualTo(400);
-        var again = json(client.get("/api/books/" + bookId + "/knowledge/foreshadows"));
+        var again = json(client.get("/api/v1/books/" + bookId + "/knowledge/foreshadows"));
         assertThat(again).hasSize(4);
         assertThat(again.get(1).get("status").asText()).isEqualTo("confirmed");
         assertThat(again.get(2).get("status").asText()).isEqualTo("rejected");
 
-        var manual = client.post("/api/books/" + bookId + "/knowledge/foreshadows",
+        var manual = client.post("/api/v1/books/" + bookId + "/knowledge/foreshadows",
                 Map.of("content", "白塔的来历", "chapterId", chapterId, "quote", "翠翠在河边等船。", "strength", 4));
         assertThat(manual.statusCode()).isEqualTo(201);
         JsonNode manualNode = json(manual);
         assertThat(manualNode.get("origin").asText()).isEqualTo("user");
         assertThat(manualNode.get("status").asText()).isEqualTo("confirmed");
         assertThat(manualNode.has("evidence")).isTrue();
-        String otherChapter = json(client.get("/api/books/" + bookId + "/chapters")).get(2).get("id").asText();
-        var edited = json(client.patch("/api/books/" + bookId + "/knowledge/foreshadows/"
+        String otherChapter = json(client.get("/api/v1/books/" + bookId + "/chapters")).get(2).get("id").asText();
+        var edited = json(client.patch("/api/v1/books/" + bookId + "/knowledge/foreshadows/"
                 + manualNode.get("id").asText(),
                 Map.of("chapterId", otherChapter, "quote", "这句话并不在原文之中。")));
         assertThat(edited.get("unsupported").asBoolean()).isTrue();
         assertThat(edited.get("evidence").isNull()).isTrue();
         assertThat(edited.get("stale").asBoolean()).isFalse();
-        assertThat(client.patch("/api/books/" + bookId + "/knowledge/foreshadows/" + manualNode.get("id").asText(),
+        assertThat(client.patch("/api/v1/books/" + bookId + "/knowledge/foreshadows/" + manualNode.get("id").asText(),
                 Map.of("chapterId", UUID.randomUUID().toString())).statusCode()).isEqualTo(400);
-        assertThat(client.delete("/api/books/" + bookId + "/knowledge/foreshadows/"
+        assertThat(client.delete("/api/v1/books/" + bookId + "/knowledge/foreshadows/"
                 + manualNode.get("id").asText()).statusCode()).isEqualTo(204);
-        assertThat(json(client.get("/api/books/" + bookId + "/knowledge/foreshadows"))).hasSize(4);
+        assertThat(json(client.get("/api/v1/books/" + bookId + "/knowledge/foreshadows"))).hasSize(4);
     }
 
     @Test
     void editOverridesAiKeepsOriginalAndRevalidatesQuotes() throws Exception {
         var client = bootstrap("editor");
         String bookId = analyzedBook(client, "edit");
-        String chapterId = json(client.get("/api/books/" + bookId + "/chapters")).get(1).get("id").asText();
-        String path = "/api/books/" + bookId + "/analysis/chapters/" + chapterId;
+        String chapterId = json(client.get("/api/v1/books/" + bookId + "/chapters")).get(1).get("id").asText();
+        String path = "/api/v1/books/" + bookId + "/analysis/chapters/" + chapterId;
         var original = json(client.get(path));
         assertThat(original.get("source").asText()).isEqualTo("ai");
         assertThat(original.get("stale").asBoolean()).isFalse();
@@ -232,49 +232,49 @@ class KnowledgeIntegrationTest {
     void textChangeMarksStaleAndRerunOrReeditClearsIt() throws Exception {
         var client = bootstrap("stale");
         String bookId = analyzedBook(client, "stale");
-        var chapters = json(client.get("/api/books/" + bookId + "/chapters"));
+        var chapters = json(client.get("/api/v1/books/" + bookId + "/chapters"));
         String second = chapters.get(1).get("id").asText();
         String third = chapters.get(2).get("id").asText();
         JsonNode edited = MAPPER.readTree(VALID_ANALYSIS);
         ((com.fasterxml.jackson.databind.node.ObjectNode) edited).put("summary", "校正摘要。");
-        client.put("/api/books/" + bookId + "/analysis/chapters/" + second + "/edit", Map.of("result", edited));
-        json(client.get("/api/books/" + bookId + "/knowledge/foreshadows"));
+        client.put("/api/v1/books/" + bookId + "/analysis/chapters/" + second + "/edit", Map.of("result", edited));
+        json(client.get("/api/v1/books/" + bookId + "/knowledge/foreshadows"));
 
-        assertThat(client.post("/api/books/" + bookId + "/chapters/" + third + "/split",
+        assertThat(client.post("/api/v1/books/" + bookId + "/chapters/" + third + "/split",
                 Map.of("offset", 30)).statusCode()).isEqualTo(200);
-        var staleView = json(client.get("/api/books/" + bookId + "/analysis/chapters/" + third));
+        var staleView = json(client.get("/api/v1/books/" + bookId + "/analysis/chapters/" + third));
         assertThat(staleView.get("stale").asBoolean()).isTrue();
-        var staleEdit = json(client.get("/api/books/" + bookId + "/analysis/chapters/" + second));
+        var staleEdit = json(client.get("/api/v1/books/" + bookId + "/analysis/chapters/" + second));
         assertThat(staleEdit.get("source").asText()).isEqualTo("user");
         assertThat(staleEdit.get("stale").asBoolean()).isFalse();
 
-        var shadows = json(client.get("/api/books/" + bookId + "/knowledge/foreshadows"));
+        var shadows = json(client.get("/api/v1/books/" + bookId + "/knowledge/foreshadows"));
         assertThat(shadows).hasSize(4);
         long staleShadows = java.util.stream.StreamSupport.stream(shadows.spliterator(), false)
                 .filter(item -> item.get("stale").asBoolean()).count();
         assertThat(staleShadows).isEqualTo(1);
-        var cards = json(client.get("/api/books/" + bookId + "/knowledge/characters"));
+        var cards = json(client.get("/api/v1/books/" + bookId + "/knowledge/characters"));
         assertThat(cards.get(0).get("stale").asBoolean()).isTrue();
 
-        client.post("/api/books/" + bookId + "/analysis/start", Map.of());
+        client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of());
         awaitStatus(client, bookId, "completed");
-        var refreshed = json(client.get("/api/books/" + bookId + "/analysis/chapters/" + third));
+        var refreshed = json(client.get("/api/v1/books/" + bookId + "/analysis/chapters/" + third));
         assertThat(refreshed.get("stale").asBoolean()).isFalse();
-        var stillEdited = json(client.get("/api/books/" + bookId + "/analysis/chapters/" + second));
+        var stillEdited = json(client.get("/api/v1/books/" + bookId + "/analysis/chapters/" + second));
         assertThat(stillEdited.get("source").asText()).isEqualTo("user");
         assertThat(stillEdited.get("stale").asBoolean()).isFalse();
-        var shadowsAfter = json(client.get("/api/books/" + bookId + "/knowledge/foreshadows"));
+        var shadowsAfter = json(client.get("/api/v1/books/" + bookId + "/knowledge/foreshadows"));
         assertThat(java.util.stream.StreamSupport.stream(shadowsAfter.spliterator(), false)
                 .filter(item -> item.get("stale").asBoolean()).count()).isZero();
-        var cardsAfter = json(client.get("/api/books/" + bookId + "/knowledge/characters"));
+        var cardsAfter = json(client.get("/api/v1/books/" + bookId + "/knowledge/characters"));
         assertThat(cardsAfter.get(0).get("stale").asBoolean()).isFalse();
 
-        assertThat(client.post("/api/books/" + bookId + "/chapters/" + second + "/split",
+        assertThat(client.post("/api/v1/books/" + bookId + "/chapters/" + second + "/split",
                 Map.of("offset", 20)).statusCode()).isEqualTo(200);
-        var editStale = json(client.get("/api/books/" + bookId + "/analysis/chapters/" + second));
+        var editStale = json(client.get("/api/v1/books/" + bookId + "/analysis/chapters/" + second));
         assertThat(editStale.get("stale").asBoolean()).isTrue();
-        client.put("/api/books/" + bookId + "/analysis/chapters/" + second + "/edit", Map.of("result", edited));
-        assertThat(json(client.get("/api/books/" + bookId + "/analysis/chapters/" + second))
+        client.put("/api/v1/books/" + bookId + "/analysis/chapters/" + second + "/edit", Map.of("result", edited));
+        assertThat(json(client.get("/api/v1/books/" + bookId + "/analysis/chapters/" + second))
                 .get("stale").asBoolean()).isFalse();
     }
 
@@ -282,50 +282,50 @@ class KnowledgeIntegrationTest {
     void knowledgeAndEditEndpointsEnforceOwnership() throws Exception {
         var owner = bootstrap("owner");
         String bookId = analyzedBook(owner, "private");
-        String chapterId = json(owner.get("/api/books/" + bookId + "/chapters")).get(1).get("id").asText();
-        String cardId = json(owner.get("/api/books/" + bookId + "/knowledge/characters")).get(0).get("id").asText();
-        String shadowId = json(owner.get("/api/books/" + bookId + "/knowledge/foreshadows")).get(0).get("id").asText();
+        String chapterId = json(owner.get("/api/v1/books/" + bookId + "/chapters")).get(1).get("id").asText();
+        String cardId = json(owner.get("/api/v1/books/" + bookId + "/knowledge/characters")).get(0).get("id").asText();
+        String shadowId = json(owner.get("/api/v1/books/" + bookId + "/knowledge/foreshadows")).get(0).get("id").asText();
 
         var anonymous = new Client();
-        assertThat(anonymous.get("/api/books/" + bookId + "/knowledge/characters").statusCode()).isEqualTo(401);
-        assertThat(anonymous.get("/api/books/" + bookId + "/analysis/chapters/" + chapterId).statusCode())
+        assertThat(anonymous.get("/api/v1/books/" + bookId + "/knowledge/characters").statusCode()).isEqualTo(401);
+        assertThat(anonymous.get("/api/v1/books/" + bookId + "/analysis/chapters/" + chapterId).statusCode())
                 .isEqualTo(401);
 
         jdbc.update("INSERT INTO accounts(id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
                 UUID.randomUUID().toString(), "stranger", passwords.encode(PASSWORD), Instant.now().toString());
         var stranger = new Client();
-        stranger.post("/api/auth/login", Map.of("username", "stranger", "password", PASSWORD));
-        assertThat(stranger.get("/api/books/" + bookId + "/knowledge/characters").statusCode()).isEqualTo(403);
-        assertThat(stranger.get("/api/books/" + bookId + "/knowledge/foreshadows").statusCode()).isEqualTo(403);
-        assertThat(stranger.post("/api/books/" + bookId + "/knowledge/characters",
+        stranger.post("/api/v1/auth/login", Map.of("username", "stranger", "password", PASSWORD));
+        assertThat(stranger.get("/api/v1/books/" + bookId + "/knowledge/characters").statusCode()).isEqualTo(403);
+        assertThat(stranger.get("/api/v1/books/" + bookId + "/knowledge/foreshadows").statusCode()).isEqualTo(403);
+        assertThat(stranger.post("/api/v1/books/" + bookId + "/knowledge/characters",
                 Map.of("name", "冒名")).statusCode()).isEqualTo(403);
-        assertThat(stranger.patch("/api/books/" + bookId + "/knowledge/characters/" + cardId,
+        assertThat(stranger.patch("/api/v1/books/" + bookId + "/knowledge/characters/" + cardId,
                 Map.of("identity", "x")).statusCode()).isEqualTo(403);
-        assertThat(stranger.post("/api/books/" + bookId + "/knowledge/characters/" + cardId + "/merge",
+        assertThat(stranger.post("/api/v1/books/" + bookId + "/knowledge/characters/" + cardId + "/merge",
                 Map.of("targetId", cardId)).statusCode()).isEqualTo(403);
-        assertThat(stranger.delete("/api/books/" + bookId + "/knowledge/characters/" + cardId).statusCode())
+        assertThat(stranger.delete("/api/v1/books/" + bookId + "/knowledge/characters/" + cardId).statusCode())
                 .isEqualTo(403);
-        assertThat(stranger.post("/api/books/" + bookId + "/knowledge/foreshadows/" + shadowId + "/decide",
+        assertThat(stranger.post("/api/v1/books/" + bookId + "/knowledge/foreshadows/" + shadowId + "/decide",
                 Map.of("decision", "confirmed")).statusCode()).isEqualTo(403);
-        assertThat(stranger.delete("/api/books/" + bookId + "/knowledge/foreshadows/" + shadowId).statusCode())
+        assertThat(stranger.delete("/api/v1/books/" + bookId + "/knowledge/foreshadows/" + shadowId).statusCode())
                 .isEqualTo(403);
-        assertThat(stranger.get("/api/books/" + bookId + "/analysis/chapters/" + chapterId).statusCode())
+        assertThat(stranger.get("/api/v1/books/" + bookId + "/analysis/chapters/" + chapterId).statusCode())
                 .isEqualTo(403);
-        assertThat(stranger.put("/api/books/" + bookId + "/analysis/chapters/" + chapterId + "/edit",
+        assertThat(stranger.put("/api/v1/books/" + bookId + "/analysis/chapters/" + chapterId + "/edit",
                 Map.of("result", MAPPER.readTree(VALID_ANALYSIS))).statusCode()).isEqualTo(403);
-        assertThat(stranger.delete("/api/books/" + bookId + "/analysis/chapters/" + chapterId + "/edit").statusCode())
+        assertThat(stranger.delete("/api/v1/books/" + bookId + "/analysis/chapters/" + chapterId + "/edit").statusCode())
                 .isEqualTo(403);
     }
 
     private Client bootstrap(String username) throws Exception {
         var client = new Client();
-        assertThat(client.post("/api/auth/register", Map.of("username", username, "password", PASSWORD)).statusCode())
+        assertThat(client.post("/api/v1/auth/register", Map.of("username", username, "password", PASSWORD)).statusCode())
                 .isEqualTo(201);
         return client;
     }
 
     private String analyzedBook(Client client, String marker) throws Exception {
-        String bookId = json(client.post("/api/books", Map.of("title", "知识-" + marker, "author", "")))
+        String bookId = json(client.post("/api/v1/books", Map.of("title", "知识-" + marker, "author", "")))
                 .get("id").asText();
         StringBuilder text = new StringBuilder("测试小说\n作者：测试\n");
         for (String title : new String[] {"第一章 初见", "第二章 重逢", "第三章 告别"}) {
@@ -335,10 +335,10 @@ class KnowledgeIntegrationTest {
         }
         assertThat(client.upload(bookId, "s.txt", text.toString().getBytes(StandardCharsets.UTF_8),
                 null, false, true).statusCode()).isEqualTo(200);
-        assertThat(json(client.post("/api/books/" + bookId + "/split", Map.of())).get("count").asInt()).isEqualTo(4);
-        assertThat(client.put("/api/model/settings", Map.of("baseUrl", MOCK_URL, "model", "deepseek-chat",
+        assertThat(json(client.post("/api/v1/books/" + bookId + "/split", Map.of())).get("count").asInt()).isEqualTo(4);
+        assertThat(client.put("/api/v1/ai/settings", Map.of("baseUrl", MOCK_URL, "model", "deepseek-chat",
                 "inputPrice", 2.0, "outputPrice", 8.0, "apiKey", API_KEY)).statusCode()).isEqualTo(200);
-        client.post("/api/books/" + bookId + "/analysis/start", Map.of());
+        client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of());
         awaitStatus(client, bookId, "completed");
         return bookId;
     }
@@ -346,7 +346,7 @@ class KnowledgeIntegrationTest {
     private JsonNode awaitStatus(Client client, String bookId, String expected) throws Exception {
         long deadline = System.currentTimeMillis() + 30_000;
         while (System.currentTimeMillis() < deadline) {
-            JsonNode task = json(client.get("/api/books/" + bookId + "/analysis")).get("task");
+            JsonNode task = json(client.get("/api/v1/books/" + bookId + "/analysis")).get("task");
             if (task.has("status") && task.get("status").asText().equals(expected)) return task;
             Thread.sleep(100);
         }
@@ -354,6 +354,10 @@ class KnowledgeIntegrationTest {
     }
 
     private JsonNode json(HttpResponse<String> response) throws Exception {
+        return MAPPER.readTree(response.body()).path("data");
+    }
+
+    private JsonNode error(HttpResponse<String> response) throws Exception {
         return MAPPER.readTree(response.body());
     }
 
@@ -436,7 +440,7 @@ class KnowledgeIntegrationTest {
                     .getBytes(StandardCharsets.UTF_8));
             body.write(bytes);
             body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-            var builder = HttpRequest.newBuilder(uri("/api/books/" + bookId + "/import"))
+            var builder = HttpRequest.newBuilder(uri("/api/v1/books/" + bookId + "/import"))
                     .timeout(Duration.ofSeconds(60))
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary);
             if (withCsrf) builder.header("X-CSRF-TOKEN", csrf());
@@ -448,7 +452,7 @@ class KnowledgeIntegrationTest {
         }
 
         private String csrf() throws Exception {
-            return json(get("/api/auth/csrf")).get("token").asText();
+            return json(get("/api/v1/auth/csrf")).get("token").asText();
         }
 
         private HttpResponse<String> send(HttpRequest request) {

@@ -1,6 +1,7 @@
 package com.cliff.analysis;
 
-import com.cliff.model.ModelEndpointGuard;
+import com.cliff.analysis.application.AnalysisService;
+import com.cliff.ai.domain.ModelEndpointGuard;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -98,34 +99,34 @@ class AnalysisIntegrationTest {
     @Test
     void settingsLifecycleKeepsKeySecret() throws Exception {
         var client = bootstrap("modeler");
-        var defaults = json(client.get("/api/model/settings"));
+        var defaults = json(client.get("/api/v1/ai/settings"));
         assertThat(defaults.get("baseUrl").asText()).isEqualTo("https://api.deepseek.com");
         assertThat(defaults.get("hasKey").asBoolean()).isFalse();
-        assertThat(client.post("/api/model/test", Map.of()).statusCode()).isEqualTo(400);
+        assertThat(client.post("/api/v1/ai/test", Map.of()).statusCode()).isEqualTo(400);
 
-        var saved = client.put("/api/model/settings", Map.of("baseUrl", MOCK_URL, "model", "deepseek-chat",
+        var saved = client.put("/api/v1/ai/settings", Map.of("baseUrl", MOCK_URL, "model", "deepseek-chat",
                 "inputPrice", 2.0, "outputPrice", 8.0, "apiKey", API_KEY));
         assertThat(saved.statusCode()).isEqualTo(200);
         assertThat(saved.body()).doesNotContain(API_KEY);
         assertThat(json(saved).get("hasKey").asBoolean()).isTrue();
 
-        var kept = client.put("/api/model/settings", Map.of("baseUrl", MOCK_URL, "model", "deepseek-chat",
+        var kept = client.put("/api/v1/ai/settings", Map.of("baseUrl", MOCK_URL, "model", "deepseek-chat",
                 "inputPrice", 2.0, "outputPrice", 8.0));
         assertThat(json(kept).get("hasKey").asBoolean()).isTrue();
 
         byte[] cipher = jdbc.queryForObject("SELECT key_cipher FROM model_settings", byte[].class);
         assertThat(new String(cipher, StandardCharsets.ISO_8859_1)).doesNotContain(API_KEY);
 
-        var tested = client.post("/api/model/test", Map.of());
+        var tested = client.post("/api/v1/ai/test", Map.of());
         assertThat(tested.statusCode()).isEqualTo(200);
         assertThat(json(tested).get("ok").asBoolean()).isTrue();
         assertThat(lastAuthorization).isEqualTo("Bearer " + API_KEY);
 
-        var view = client.get("/api/model/settings");
+        var view = client.get("/api/v1/ai/settings");
         assertThat(view.body()).doesNotContain(API_KEY).doesNotContain("apiKey");
-        var cleared = client.delete("/api/model/key");
+        var cleared = client.delete("/api/v1/ai/key");
         assertThat(json(cleared).get("hasKey").asBoolean()).isFalse();
-        assertThat(client.put("/api/model/settings", Map.of("baseUrl", "not a url", "model", "m",
+        assertThat(client.put("/api/v1/ai/settings", Map.of("baseUrl", "not a url", "model", "m",
                 "inputPrice", 2.0, "outputPrice", 8.0)).statusCode()).isEqualTo(400);
     }
 
@@ -133,18 +134,18 @@ class AnalysisIntegrationTest {
     void estimateStartCompleteEvidenceAndCache() throws Exception {
         var client = bootstrap("analyst");
         String bookId = bookWithChapters(client, "flow");
-        var estimate = json(client.post("/api/books/" + bookId + "/analysis/estimate", Map.of()));
+        var estimate = json(client.post("/api/v1/books/" + bookId + "/analysis/estimate", Map.of()));
         assertThat(estimate.get("chapters").asInt()).isEqualTo(4);
         assertThat(estimate.get("cost").asDouble()).isGreaterThan(0);
-        assertThat(client.post("/api/books/" + bookId + "/analysis/start", Map.of()).statusCode()).isEqualTo(400);
+        assertThat(client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of()).statusCode()).isEqualTo(400);
         saveSettings(client);
 
-        String chapterId = json(client.get("/api/books/" + bookId + "/chapters")).get(1).get("id").asText();
-        var missing = client.get("/api/books/" + bookId + "/analysis/chapters/" + chapterId);
+        String chapterId = json(client.get("/api/v1/books/" + bookId + "/chapters")).get(1).get("id").asText();
+        var missing = client.get("/api/v1/books/" + bookId + "/analysis/chapters/" + chapterId);
         assertThat(missing.statusCode()).isEqualTo(404);
-        assertThat(json(missing).get("code").asText()).isEqualTo("ANALYSIS_NOT_FOUND");
+        assertThat(error(missing).get("errorCode").asText()).isEqualTo("ANALYSIS_NOT_FOUND");
 
-        var started = json(client.post("/api/books/" + bookId + "/analysis/start", Map.of()));
+        var started = json(client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of()));
         assertThat(started.get("status").asText()).isEqualTo("running");
         var task = awaitStatus(client, bookId, "completed");
         assertThat(task.get("doneChapters").asInt()).isEqualTo(4);
@@ -154,9 +155,9 @@ class AnalysisIntegrationTest {
         assertThat(task.get("cost").asDouble()).isCloseTo(0.0336, within(1e-6));
         assertThat(CALLS.get()).isEqualTo(4);
 
-        String content = json(client.get("/api/books/" + bookId + "/chapters/" + chapterId + "/content"))
+        String content = json(client.get("/api/v1/books/" + bookId + "/chapters/" + chapterId + "/content"))
                 .get("content").asText();
-        var result = json(client.get("/api/books/" + bookId + "/analysis/chapters/" + chapterId)).get("result");
+        var result = json(client.get("/api/v1/books/" + bookId + "/analysis/chapters/" + chapterId)).get("result");
         var supported = result.get("events").get(0);
         int start = supported.get("evidence").get("start").asInt();
         int end = supported.get("evidence").get("end").asInt();
@@ -166,13 +167,13 @@ class AnalysisIntegrationTest {
         assertThat(unsupported.has("evidence")).isFalse();
         assertThat(result.get("emotion").get("evidence")).isNotNull();
 
-        var cachedTask = json(client.post("/api/books/" + bookId + "/analysis/start", Map.of()));
+        var cachedTask = json(client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of()));
         assertThat(cachedTask.get("id").asText()).isNotEqualTo(task.get("id").asText());
         var finished = awaitStatus(client, bookId, "completed");
         assertThat(finished.get("cost").asDouble()).isZero();
         assertThat(finished.get("inputTokens").asInt()).isZero();
         assertThat(CALLS.get()).isEqualTo(4);
-        var rows = json(client.get("/api/books/" + bookId + "/analysis")).get("chapters");
+        var rows = json(client.get("/api/v1/books/" + bookId + "/analysis")).get("chapters");
         rows.forEach(row -> assertThat(row.get("cached").asBoolean()).isTrue());
     }
 
@@ -181,22 +182,22 @@ class AnalysisIntegrationTest {
         var client = bootstrap("budgeter");
         String bookId = bookWithChapters(client, "budget");
         saveSettings(client);
-        assertThat(client.post("/api/books/" + bookId + "/analysis/start", Map.of("budget", 0)).statusCode())
+        assertThat(client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of("budget", 0)).statusCode())
                 .isEqualTo(400);
-        var started = json(client.post("/api/books/" + bookId + "/analysis/start", Map.of("budget", 0.049)));
+        var started = json(client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of("budget", 0.049)));
         var task = awaitStatus(client, bookId, "budget_stopped");
         assertThat(task.get("doneChapters").asInt()).isEqualTo(1);
         assertThat(task.get("error").asText()).contains("预算");
         String taskId = started.get("id").asText();
-        var rejected = client.post("/api/books/" + bookId + "/analysis/" + taskId + "/retry", Map.of());
+        var rejected = client.post("/api/v1/books/" + bookId + "/analysis/" + taskId + "/retry", Map.of());
         assertThat(rejected.statusCode()).isEqualTo(400);
-        assertThat(json(rejected).get("code").asText()).isEqualTo("INVALID_STATE");
+        assertThat(error(rejected).get("errorCode").asText()).isEqualTo("INVALID_STATE");
 
-        client.post("/api/books/" + bookId + "/analysis/start", Map.of());
+        client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of());
         var finished = awaitStatus(client, bookId, "completed");
         assertThat(finished.get("doneChapters").asInt()).isEqualTo(4);
         assertThat(finished.get("cost").asDouble()).isCloseTo(0.0252, within(1e-6));
-        var rows = json(client.get("/api/books/" + bookId + "/analysis")).get("chapters");
+        var rows = json(client.get("/api/v1/books/" + bookId + "/analysis")).get("chapters");
         assertThat(rows.get(0).get("cached").asBoolean()).isTrue();
         assertThat(rows.get(1).get("cached").asBoolean()).isFalse();
     }
@@ -211,27 +212,27 @@ class AnalysisIntegrationTest {
             if (body.contains("第一章") && firstChapterCalls.incrementAndGet() == 1) return ok("这不是 JSON");
             return ok(validAnalysis());
         };
-        client.post("/api/books/" + bookId + "/analysis/start", Map.of());
+        client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of());
         var task = awaitStatus(client, bookId, "completed");
         assertThat(task.get("doneChapters").asInt()).isEqualTo(4);
         assertThat(CALLS.get()).isEqualTo(5);
-        var rows = json(client.get("/api/books/" + bookId + "/analysis")).get("chapters");
+        var rows = json(client.get("/api/v1/books/" + bookId + "/analysis")).get("chapters");
         assertThat(rows.get(1).get("outputTokens").asInt()).isEqualTo(1600);
 
         String secondBook = bookWithChapters(client, "retry");
         behavior = body -> body.contains("第二章") || body.contains("永远不是 JSON")
                 ? ok("永远不是 JSON") : ok(validAnalysis());
-        var started = json(client.post("/api/books/" + secondBook + "/analysis/start", Map.of()));
+        var started = json(client.post("/api/v1/books/" + secondBook + "/analysis/start", Map.of()));
         var failed = awaitStatus(client, secondBook, "partial_failed");
         assertThat(failed.get("failedChapters").asInt()).isEqualTo(1);
         assertThat(failed.get("doneChapters").asInt()).isEqualTo(3);
-        var failedRows = json(client.get("/api/books/" + secondBook + "/analysis")).get("chapters");
+        var failedRows = json(client.get("/api/v1/books/" + secondBook + "/analysis")).get("chapters");
         assertThat(failedRows.get(2).get("status").asText()).isEqualTo("failed");
         assertThat(failedRows.get(2).get("error").asText()).contains("结构化校验失败");
 
         behavior = body -> ok(validAnalysis());
         String taskId = started.get("id").asText();
-        var retried = client.post("/api/books/" + secondBook + "/analysis/" + taskId + "/retry", Map.of());
+        var retried = client.post("/api/v1/books/" + secondBook + "/analysis/" + taskId + "/retry", Map.of());
         assertThat(retried.statusCode()).isEqualTo(200);
         var recovered = awaitStatus(client, secondBook, "completed");
         assertThat(recovered.get("doneChapters").asInt()).isEqualTo(4);
@@ -244,17 +245,17 @@ class AnalysisIntegrationTest {
         String bookId = bookWithChapters(client, "auth");
         saveSettings(client);
         behavior = body -> new MockReply(401, "{\"error\":\"invalid key\"}");
-        var started = json(client.post("/api/books/" + bookId + "/analysis/start", Map.of()));
+        var started = json(client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of()));
         var task = awaitStatus(client, bookId, "partial_failed");
         assertThat(task.get("doneChapters").asInt()).isZero();
         assertThat(task.get("failedChapters").asInt()).isEqualTo(1);
         assertThat(task.get("error").asText()).contains("Key 无效");
         assertThat(CALLS.get()).isEqualTo(1);
-        var rows = json(client.get("/api/books/" + bookId + "/analysis")).get("chapters");
+        var rows = json(client.get("/api/v1/books/" + bookId + "/analysis")).get("chapters");
         assertThat(rows.get(1).get("status").asText()).isEqualTo("pending");
 
         behavior = body -> ok(validAnalysis());
-        client.post("/api/books/" + bookId + "/analysis/" + started.get("id").asText() + "/retry", Map.of());
+        client.post("/api/v1/books/" + bookId + "/analysis/" + started.get("id").asText() + "/retry", Map.of());
         var recovered = awaitStatus(client, bookId, "completed");
         assertThat(recovered.get("doneChapters").asInt()).isEqualTo(4);
     }
@@ -269,20 +270,20 @@ class AnalysisIntegrationTest {
             gate.await();
             return ok(validAnalysis());
         };
-        var started = json(client.post("/api/books/" + bookId + "/analysis/start", Map.of()));
+        var started = json(client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of()));
         String taskId = started.get("id").asText();
-        var again = json(client.post("/api/books/" + bookId + "/analysis/start", Map.of()));
+        var again = json(client.post("/api/v1/books/" + bookId + "/analysis/start", Map.of()));
         assertThat(again.get("id").asText()).isEqualTo(taskId);
 
-        var cancelled = json(client.post("/api/books/" + bookId + "/analysis/" + taskId + "/cancel", Map.of()));
+        var cancelled = json(client.post("/api/v1/books/" + bookId + "/analysis/" + taskId + "/cancel", Map.of()));
         assertThat(cancelled.get("status").asText()).isEqualTo("cancelled");
         gate.countDown();
         long deadline = System.currentTimeMillis() + 15_000;
         HttpResponse<String> retried;
         while (true) {
-            retried = client.post("/api/books/" + bookId + "/analysis/" + taskId + "/retry", Map.of());
+            retried = client.post("/api/v1/books/" + bookId + "/analysis/" + taskId + "/retry", Map.of());
             if (retried.statusCode() == 200) break;
-            assertThat(json(retried).get("code").asText()).isEqualTo("TASK_RUNNING");
+            assertThat(error(retried).get("errorCode").asText()).isEqualTo("TASK_RUNNING");
             if (System.currentTimeMillis() > deadline) throw new AssertionError("任务未能停止");
             Thread.sleep(100);
         }
@@ -293,7 +294,7 @@ class AnalysisIntegrationTest {
     @Test
     void modelSplitSuggestionValidatesQuotesAndApplies() throws Exception {
         var client = bootstrap("splitter");
-        String bookId = json(client.post("/api/books", Map.of("title", "兜底", "author", "")))
+        String bookId = json(client.post("/api/v1/books", Map.of("title", "兜底", "author", "")))
                 .get("id").asText();
         String text = "开场白\n夜色渐深，河水安静。\n壹 起风\n" + "翠翠在河边等船。".repeat(12)
                 + "\n贰 落雨\n" + "爷爷摆渡去了。".repeat(12) + "\n";
@@ -302,7 +303,7 @@ class AnalysisIntegrationTest {
         behavior = body -> ok("""
                 {"chapters":[{"title":"起风","quote":"壹 起风"},{"title":"落雨","quote":"贰 落雨"},\
                 {"title":"虚构","quote":"原文没有这一行"}]}""");
-        var suggestion = json(client.post("/api/books/" + bookId + "/split/suggest", Map.of()));
+        var suggestion = json(client.post("/api/v1/books/" + bookId + "/split/suggest", Map.of()));
         var proposals = suggestion.get("proposals");
         assertThat(proposals).hasSize(3);
         assertThat(proposals.get(0).get("title").asText()).isEqualTo("开篇");
@@ -310,29 +311,29 @@ class AnalysisIntegrationTest {
         assertThat(proposals.get(2).get("start").asInt()).isEqualTo(text.indexOf("贰 落雨"));
         assertThat(suggestion.get("cost").asDouble()).isGreaterThan(0);
 
-        var applied = json(client.post("/api/books/" + bookId + "/split/apply",
+        var applied = json(client.post("/api/v1/books/" + bookId + "/split/apply",
                 Map.of("boundaries", List.of(Map.of("title", "起风", "start", text.indexOf("壹 起风")),
                         Map.of("title", "落雨", "start", text.indexOf("贰 落雨"))))));
         assertThat(applied).hasSize(3);
         applied.forEach(chapter -> assertThat(chapter.get("confidence").asText()).isEqualTo("model"));
-        assertThat(json(client.get("/api/books/" + bookId + "/source")).get("split").asBoolean()).isTrue();
-        assertThat(client.post("/api/books/" + bookId + "/split/apply",
+        assertThat(json(client.get("/api/v1/books/" + bookId + "/source")).get("split").asBoolean()).isTrue();
+        assertThat(client.post("/api/v1/books/" + bookId + "/split/apply",
                 Map.of("boundaries", List.of(Map.of("title", "非法", "start", 1)))).statusCode()).isEqualTo(400);
 
-        String confident = json(client.post("/api/books", Map.of("title", "规则", "author", "")))
+        String confident = json(client.post("/api/v1/books", Map.of("title", "规则", "author", "")))
                 .get("id").asText();
         client.upload(confident, "s.txt", sampleText("confident").getBytes(StandardCharsets.UTF_8), null, false, true);
-        var rejected = client.post("/api/books/" + confident + "/split/suggest", Map.of());
+        var rejected = client.post("/api/v1/books/" + confident + "/split/suggest", Map.of());
         assertThat(rejected.statusCode()).isEqualTo(400);
-        assertThat(json(rejected).get("code").asText()).isEqualTo("SPLIT_CONFIDENT");
+        assertThat(error(rejected).get("errorCode").asText()).isEqualTo("SPLIT_CONFIDENT");
 
-        String longBook = json(client.post("/api/books", Map.of("title", "超长", "author", "")))
+        String longBook = json(client.post("/api/v1/books", Map.of("title", "超长", "author", "")))
                 .get("id").asText();
         client.upload(longBook, "long.txt", "无标题段落文字。\n".repeat(3000).getBytes(StandardCharsets.UTF_8),
                 null, false, true);
-        var tooLong = client.post("/api/books/" + longBook + "/split/suggest", Map.of());
+        var tooLong = client.post("/api/v1/books/" + longBook + "/split/suggest", Map.of());
         assertThat(tooLong.statusCode()).isEqualTo(400);
-        assertThat(json(tooLong).get("code").asText()).isEqualTo("TEXT_TOO_LONG");
+        assertThat(error(tooLong).get("errorCode").asText()).isEqualTo("TEXT_TOO_LONG");
     }
 
     @Test
@@ -340,22 +341,22 @@ class AnalysisIntegrationTest {
         var owner = bootstrap("owner");
         String bookId = bookWithChapters(owner, "private");
         saveSettings(owner);
-        owner.post("/api/books/" + bookId + "/analysis/start", Map.of());
+        owner.post("/api/v1/books/" + bookId + "/analysis/start", Map.of());
         awaitStatus(owner, bookId, "completed");
-        String taskId = json(owner.get("/api/books/" + bookId + "/analysis")).get("task").get("id").asText();
-        String chapterId = json(owner.get("/api/books/" + bookId + "/chapters")).get(1).get("id").asText();
+        String taskId = json(owner.get("/api/v1/books/" + bookId + "/analysis")).get("task").get("id").asText();
+        String chapterId = json(owner.get("/api/v1/books/" + bookId + "/chapters")).get(1).get("id").asText();
 
         jdbc.update("INSERT INTO accounts(id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
                 UUID.randomUUID().toString(), "stranger", passwords.encode(PASSWORD), Instant.now().toString());
         var stranger = new Client();
-        stranger.post("/api/auth/login", Map.of("username", "stranger", "password", PASSWORD));
-        assertThat(stranger.get("/api/books/" + bookId + "/analysis").statusCode()).isEqualTo(403);
-        assertThat(stranger.post("/api/books/" + bookId + "/analysis/start", Map.of()).statusCode()).isEqualTo(403);
-        assertThat(stranger.get("/api/books/" + bookId + "/analysis/chapters/" + chapterId).statusCode())
+        stranger.post("/api/v1/auth/login", Map.of("username", "stranger", "password", PASSWORD));
+        assertThat(stranger.get("/api/v1/books/" + bookId + "/analysis").statusCode()).isEqualTo(403);
+        assertThat(stranger.post("/api/v1/books/" + bookId + "/analysis/start", Map.of()).statusCode()).isEqualTo(403);
+        assertThat(stranger.get("/api/v1/books/" + bookId + "/analysis/chapters/" + chapterId).statusCode())
                 .isEqualTo(403);
-        assertThat(stranger.post("/api/books/" + bookId + "/analysis/" + taskId + "/cancel", Map.of()).statusCode())
+        assertThat(stranger.post("/api/v1/books/" + bookId + "/analysis/" + taskId + "/cancel", Map.of()).statusCode())
                 .isEqualTo(403);
-        assertThat(json(stranger.get("/api/model/settings")).get("hasKey").asBoolean()).isFalse();
+        assertThat(json(stranger.get("/api/v1/ai/settings")).get("hasKey").asBoolean()).isFalse();
 
         String ownerId = jdbc.queryForObject("SELECT owner_id FROM books WHERE id = ?", String.class, bookId);
         String fakeTask = UUID.randomUUID().toString();
@@ -370,29 +371,29 @@ class AnalysisIntegrationTest {
 
     private Client bootstrap(String username) throws Exception {
         var client = new Client();
-        assertThat(client.post("/api/auth/register", Map.of("username", username, "password", PASSWORD)).statusCode())
+        assertThat(client.post("/api/v1/auth/register", Map.of("username", username, "password", PASSWORD)).statusCode())
                 .isEqualTo(201);
         return client;
     }
 
     private void saveSettings(Client client) throws Exception {
-        assertThat(client.put("/api/model/settings", Map.of("baseUrl", MOCK_URL, "model", "deepseek-chat",
+        assertThat(client.put("/api/v1/ai/settings", Map.of("baseUrl", MOCK_URL, "model", "deepseek-chat",
                 "inputPrice", 2.0, "outputPrice", 8.0, "apiKey", API_KEY)).statusCode()).isEqualTo(200);
     }
 
     private String bookWithChapters(Client client, String marker) throws Exception {
-        String bookId = json(client.post("/api/books", Map.of("title", "分析-" + marker, "author", "")))
+        String bookId = json(client.post("/api/v1/books", Map.of("title", "分析-" + marker, "author", "")))
                 .get("id").asText();
         assertThat(client.upload(bookId, "s.txt", sampleText(marker).getBytes(StandardCharsets.UTF_8),
                 null, false, true).statusCode()).isEqualTo(200);
-        assertThat(json(client.post("/api/books/" + bookId + "/split", Map.of())).get("count").asInt()).isEqualTo(4);
+        assertThat(json(client.post("/api/v1/books/" + bookId + "/split", Map.of())).get("count").asInt()).isEqualTo(4);
         return bookId;
     }
 
     private JsonNode awaitStatus(Client client, String bookId, String expected) throws Exception {
         long deadline = System.currentTimeMillis() + 30_000;
         while (System.currentTimeMillis() < deadline) {
-            JsonNode task = json(client.get("/api/books/" + bookId + "/analysis")).get("task");
+            JsonNode task = json(client.get("/api/v1/books/" + bookId + "/analysis")).get("task");
             if (task.has("status") && task.get("status").asText().equals(expected)) return task;
             Thread.sleep(100);
         }
@@ -421,6 +422,10 @@ class AnalysisIntegrationTest {
     }
 
     private JsonNode json(HttpResponse<String> response) throws Exception {
+        return MAPPER.readTree(response.body()).path("data");
+    }
+
+    private JsonNode error(HttpResponse<String> response) throws Exception {
         return MAPPER.readTree(response.body());
     }
 
@@ -508,7 +513,7 @@ class AnalysisIntegrationTest {
                     .getBytes(StandardCharsets.UTF_8));
             body.write(bytes);
             body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-            var builder = HttpRequest.newBuilder(uri("/api/books/" + bookId + "/import"))
+            var builder = HttpRequest.newBuilder(uri("/api/v1/books/" + bookId + "/import"))
                     .timeout(Duration.ofSeconds(60))
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary);
             if (withCsrf) builder.header("X-CSRF-TOKEN", csrf());
@@ -520,7 +525,7 @@ class AnalysisIntegrationTest {
         }
 
         private String csrf() throws Exception {
-            return json(get("/api/auth/csrf")).get("token").asText();
+            return json(get("/api/v1/auth/csrf")).get("token").asText();
         }
 
         private HttpResponse<String> send(HttpRequest request) {

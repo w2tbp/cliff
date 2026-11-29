@@ -1,6 +1,6 @@
 package com.cliff;
 
-import com.cliff.storage.PrivateStorage;
+import com.cliff.infrastructure.storage.PrivateStorage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -62,19 +62,19 @@ class ApiIntegrationTest {
     @Test
     void bootstrapRegistrationPersistsAccountSessionAndClosesRegistration() throws Exception {
         var client = new Client();
-        assertThat(json(client.get("/api/auth/status")).get("registrationAllowed").asBoolean()).isTrue();
-        var result = client.post("/api/auth/register", credentials("reader"));
+        assertThat(json(client.get("/api/v1/auth/status")).get("registrationAllowed").asBoolean()).isTrue();
+        var result = client.post("/api/v1/auth/register", credentials("reader"));
         assertThat(result.statusCode()).isEqualTo(201);
         assertThat(json(result).get("username").asText()).isEqualTo("reader");
         assertThat(result.body()).doesNotContain("password", "hash");
-        assertThat(client.get("/api/auth/me").statusCode()).isEqualTo(200);
+        assertThat(client.get("/api/v1/auth/me").statusCode()).isEqualTo(200);
         assertThat(jdbc.queryForObject("SELECT password_hash FROM accounts", String.class))
                 .startsWith("$argon2id$").doesNotContain(PASSWORD);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = 'reader'", Integer.class)).isEqualTo(1);
-        assertThat(json(client.get("/api/auth/status")).get("registrationAllowed").asBoolean()).isFalse();
+        assertThat(json(client.get("/api/v1/auth/status")).get("registrationAllowed").asBoolean()).isFalse();
         var other = new Client();
-        assertThat(other.post("/api/auth/register", credentials("stranger")).statusCode()).isEqualTo(403);
+        assertThat(other.post("/api/v1/auth/register", credentials("stranger")).statusCode()).isEqualTo(403);
         assertThat(client.cookies.getCookieStore().getCookies())
                 .anyMatch(cookie -> cookie.getName().equals("CLIFF_SESSION") && cookie.isHttpOnly());
         assertThat(result.headers().firstValue("set-cookie").orElseThrow()).contains("SameSite=Strict");
@@ -84,12 +84,12 @@ class ApiIntegrationTest {
     void loginRotatesSessionAndLogoutRevokesIt() throws Exception {
         seedAccount("reader");
         var client = new Client();
-        client.get("/api/auth/csrf");
+        client.get("/api/v1/auth/csrf");
         String before = client.sessionCookie();
-        assertThat(client.post("/api/auth/login", credentials("reader")).statusCode()).isEqualTo(200);
+        assertThat(client.post("/api/v1/auth/login", credentials("reader")).statusCode()).isEqualTo(200);
         assertThat(client.sessionCookie()).isNotEqualTo(before);
-        assertThat(client.post("/api/auth/logout", Map.of()).statusCode()).isEqualTo(204);
-        assertThat(client.get("/api/auth/me").statusCode()).isEqualTo(401);
+        assertThat(client.post("/api/v1/auth/logout", Map.of()).statusCode()).isEqualTo(204);
+        assertThat(client.get("/api/v1/auth/me").statusCode()).isEqualTo(401);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = 'reader'", Integer.class)).isZero();
     }
@@ -102,41 +102,41 @@ class ApiIntegrationTest {
     private <S extends Session> void verifyStaleSession(SessionRepository<S> repository) throws Exception {
         seedAccount("reader");
         var client = new Client();
-        client.get("/api/auth/csrf");
+        client.get("/api/v1/auth/csrf");
         String oldCookie = client.sessionCookie();
         String oldId = new String(Base64.getDecoder().decode(oldCookie), java.nio.charset.StandardCharsets.UTF_8);
         S stale = repository.findById(oldId);
         assertThat(stale).isNotNull();
-        assertThat(client.post("/api/auth/login", credentials("reader")).statusCode()).isEqualTo(200);
+        assertThat(client.post("/api/v1/auth/login", credentials("reader")).statusCode()).isEqualTo(200);
         stale.setLastAccessedTime(Instant.now());
         repository.save(stale);
         assertThat(repository.findById(oldId)).isNull();
-        var replay = HttpClient.newHttpClient().send(HttpRequest.newBuilder(client.uri("/api/auth/me"))
+        var replay = HttpClient.newHttpClient().send(HttpRequest.newBuilder(client.uri("/api/v1/auth/me"))
                 .header("Cookie", "CLIFF_SESSION=" + oldCookie).GET().build(), HttpResponse.BodyHandlers.ofString());
         assertThat(replay.statusCode()).isEqualTo(401);
-        assertThat(client.get("/api/auth/me").statusCode()).isEqualTo(200);
+        assertThat(client.get("/api/v1/auth/me").statusCode()).isEqualTo(200);
     }
 
     @Test
     void invalidPasswordsAndAnonymousAccessAreDenied() throws Exception {
         seedAccount("reader");
         var client = new Client();
-        assertThat(client.get("/api/books").statusCode()).isEqualTo(401);
-        var failure = client.post("/api/auth/login",
+        assertThat(client.get("/api/v1/books").statusCode()).isEqualTo(401);
+        var failure = client.post("/api/v1/auth/login",
                 Map.of("username", "reader", "password", "incorrect-long-password"));
         assertThat(failure.statusCode()).isEqualTo(401);
-        assertThat(json(failure).get("code").asText()).isEqualTo("INVALID_CREDENTIALS");
-        assertThat(client.get("/api/auth/me").statusCode()).isEqualTo(401);
+        assertThat(error(failure).get("errorCode").asText()).isEqualTo("INVALID_CREDENTIALS");
+        assertThat(client.get("/api/v1/auth/me").statusCode()).isEqualTo(401);
     }
 
     @Test
     void csrfIsRequiredForRegistrationLoginAndBookWrites() throws Exception {
         var client = new Client();
-        assertThat(client.rawPost("/api/auth/register", credentials("reader"), null).statusCode()).isEqualTo(403);
+        assertThat(client.rawPost("/api/v1/auth/register", credentials("reader"), null).statusCode()).isEqualTo(403);
         seedAccount("reader");
-        assertThat(client.rawPost("/api/auth/login", credentials("reader"), null).statusCode()).isEqualTo(403);
-        client.post("/api/auth/login", credentials("reader"));
-        assertThat(client.rawPost("/api/books", Map.of("title", "小说", "author", ""), null).statusCode()).isEqualTo(403);
+        assertThat(client.rawPost("/api/v1/auth/login", credentials("reader"), null).statusCode()).isEqualTo(403);
+        client.post("/api/v1/auth/login", credentials("reader"));
+        assertThat(client.rawPost("/api/v1/books", Map.of("title", "小说", "author", ""), null).statusCode()).isEqualTo(403);
     }
 
     @Test
@@ -145,54 +145,54 @@ class ApiIntegrationTest {
         seedAccount("reader_b");
         var a = new Client();
         var b = new Client();
-        a.post("/api/auth/login", credentials("reader_a"));
-        b.post("/api/auth/login", credentials("reader_b"));
-        var created = a.post("/api/books", Map.of("title", "  边城  ", "author", "沈从文"));
+        a.post("/api/v1/auth/login", credentials("reader_a"));
+        b.post("/api/v1/auth/login", credentials("reader_b"));
+        var created = a.post("/api/v1/books", Map.of("title", "  边城  ", "author", "沈从文"));
         assertThat(created.statusCode()).isEqualTo(201);
         assertThat(json(created).get("title").asText()).isEqualTo("边城");
         String id = json(created).get("id").asText();
-        assertThat(a.get("/api/books/" + id).statusCode()).isEqualTo(200);
-        assertThat(b.get("/api/books/" + id).statusCode()).isEqualTo(403);
-        assertThat(json(b.get("/api/books"))).isEmpty();
-        assertThat(json(a.get("/api/books"))).hasSize(1);
-        assertThat(b.post("/api/books",
+        assertThat(a.get("/api/v1/books/" + id).statusCode()).isEqualTo(200);
+        assertThat(b.get("/api/v1/books/" + id).statusCode()).isEqualTo(403);
+        assertThat(json(b.get("/api/v1/books"))).isEmpty();
+        assertThat(json(a.get("/api/v1/books"))).hasSize(1);
+        assertThat(b.post("/api/v1/books",
                 Map.of("title", "冒名", "author", "", "ownerId", "reader_a")).statusCode()).isEqualTo(400);
-        assertThat(a.get("/api/books/" + UUID.randomUUID()).statusCode()).isEqualTo(404);
+        assertThat(a.get("/api/v1/books/" + UUID.randomUUID()).statusCode()).isEqualTo(404);
     }
 
     @Test
     void invalidFieldsAreRejectedWithoutEchoingInput() throws Exception {
         var client = new Client();
-        var shortPassword = client.post("/api/auth/register",
+        var shortPassword = client.post("/api/v1/auth/register",
                 Map.of("username", "reader", "password", "short12"));
         assertThat(shortPassword.statusCode()).isEqualTo(400);
         assertThat(shortPassword.body()).doesNotContain("short12");
-        client.post("/api/auth/register", credentials("reader"));
-        assertThat(client.post("/api/books", Map.of("title", " ", "author", "")).statusCode()).isEqualTo(400);
-        assertThat(client.post("/api/books",
+        client.post("/api/v1/auth/register", credentials("reader"));
+        assertThat(client.post("/api/v1/books", Map.of("title", " ", "author", "")).statusCode()).isEqualTo(400);
+        assertThat(client.post("/api/v1/books",
                 Map.of("title", "长".repeat(121), "author", "")).statusCode()).isEqualTo(400);
-        assertThat(client.post("/api/books",
+        assertThat(client.post("/api/v1/books",
                 Map.of("title", "书名", "author", "", "unknown", true)).statusCode()).isEqualTo(400);
     }
 
     @Test
     void expiredPersistentSessionCannotBeUsed() throws Exception {
         var client = new Client();
-        client.post("/api/auth/register", credentials("reader"));
+        client.post("/api/v1/auth/register", credentials("reader"));
         jdbc.update("UPDATE SPRING_SESSION SET LAST_ACCESS_TIME = 0, EXPIRY_TIME = 0");
-        assertThat(client.get("/api/auth/me").statusCode()).isEqualTo(401);
+        assertThat(client.get("/api/v1/auth/me").statusCode()).isEqualTo(401);
     }
 
     @Test
     void expiredSessionPostCanRefreshCsrfThenReceivesUnauthorized() throws Exception {
         var client = new Client();
-        client.post("/api/auth/register", credentials("reader"));
-        String previousToken = json(client.get("/api/auth/csrf")).get("token").asText();
+        client.post("/api/v1/auth/register", credentials("reader"));
+        String previousToken = json(client.get("/api/v1/auth/csrf")).get("token").asText();
         jdbc.update("UPDATE SPRING_SESSION SET LAST_ACCESS_TIME = 0, EXPIRY_TIME = 0");
-        var rejected = client.rawPost("/api/books", Map.of("title", "小说", "author", ""), previousToken);
+        var rejected = client.rawPost("/api/v1/books", Map.of("title", "小说", "author", ""), previousToken);
         assertThat(rejected.statusCode()).isEqualTo(403);
-        assertThat(json(rejected).get("code").asText()).isEqualTo("CSRF_INVALID");
-        assertThat(client.post("/api/books", Map.of("title", "小说", "author", "")).statusCode()).isEqualTo(401);
+        assertThat(error(rejected).get("errorCode").asText()).isEqualTo("CSRF_INVALID");
+        assertThat(client.post("/api/v1/books", Map.of("title", "小说", "author", "")).statusCode()).isEqualTo(401);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM books", Integer.class)).isZero();
     }
 
@@ -206,7 +206,7 @@ class ApiIntegrationTest {
     @Test
     void privateFilesAndDatabaseHaveNoPublicRoutes() throws Exception {
         var client = new Client();
-        client.post("/api/auth/register", credentials("reader"));
+        client.post("/api/v1/auth/register", credentials("reader"));
         Files.writeString(storage.originalsDirectory().resolve("private-test.txt"), "private-sentinel");
         for (String path : new String[]{"/data/cliff.db", "/private/private-test.txt", "/db/001-initial.sql"}) {
             var response = client.get(path);
@@ -219,8 +219,8 @@ class ApiIntegrationTest {
     void concurrentBootstrapRequestsCreateOnlyOneAccount() throws Exception {
         var a = new Client();
         var b = new Client();
-        String tokenA = json(a.get("/api/auth/csrf")).get("token").asText();
-        String tokenB = json(b.get("/api/auth/csrf")).get("token").asText();
+        String tokenA = json(a.get("/api/v1/auth/csrf")).get("token").asText();
+        String tokenB = json(b.get("/api/v1/auth/csrf")).get("token").asText();
         var first = CompletableFuture.supplyAsync(() -> uncheckedPost(a, "reader_a", tokenA));
         var second = CompletableFuture.supplyAsync(() -> uncheckedPost(b, "reader_b", tokenB));
         assertThat(new int[]{first.get(), second.get()}).containsExactlyInAnyOrder(201, 403);
@@ -229,13 +229,13 @@ class ApiIntegrationTest {
 
     @Test
     void healthReportsOnlyAvailability() throws Exception {
-        var response = new Client().get("/api/health");
+        var response = new Client().get("/api/v1/health");
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(mapper.readTree("{\"status\":\"UP\"}"));
     }
 
     private int uncheckedPost(Client client, String username, String csrf) {
-        try { return client.rawPost("/api/auth/register", credentials(username), csrf).statusCode(); }
+        try { return client.rawPost("/api/v1/auth/register", credentials(username), csrf).statusCode(); }
         catch (Exception exception) { throw new RuntimeException(exception); }
     }
 
@@ -249,6 +249,10 @@ class ApiIntegrationTest {
     }
 
     private JsonNode json(HttpResponse<String> response) throws IOException {
+        return mapper.readTree(response.body()).path("data");
+    }
+
+    private JsonNode error(HttpResponse<String> response) throws IOException {
         return mapper.readTree(response.body());
     }
 
@@ -268,7 +272,7 @@ class ApiIntegrationTest {
         }
 
         HttpResponse<String> post(String path, Object body) throws Exception {
-            String csrf = json(get("/api/auth/csrf")).get("token").asText();
+            String csrf = json(get("/api/v1/auth/csrf")).get("token").asText();
             return rawPost(path, body, csrf);
         }
 

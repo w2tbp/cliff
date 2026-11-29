@@ -42,7 +42,7 @@ class TransportCryptoTest {
         assertThat(crypto.params().enabled()).isFalse();
         assertThat(crypto.params().publicKey()).isNull();
 
-        var request = jsonRequest("POST", "/api/auth/login", LOGIN_BODY);
+        var request = jsonRequest("POST", "/api/v1/auth/login", LOGIN_BODY);
         var chain = new MockFilterChain();
         new TransportCryptoFilter(crypto, mapper).doFilter(request, new MockHttpServletResponse(), chain);
 
@@ -62,9 +62,9 @@ class TransportCryptoTest {
     void envelopesAreDecryptedForEveryProtectedEndpoint() throws Exception {
         var crypto = crypto(true);
         String[][] cases = {
-                {"POST", "/api/auth/login", LOGIN_BODY},
-                {"POST", "/api/auth/register", LOGIN_BODY},
-                {"PUT", "/api/model/settings", SETTINGS_BODY},
+                {"POST", "/api/v1/auth/login", LOGIN_BODY},
+                {"POST", "/api/v1/auth/register", LOGIN_BODY},
+                {"PUT", "/api/v1/ai/settings", SETTINGS_BODY},
         };
         for (String[] endpoint : cases) {
             var request = jsonRequest(endpoint[0], endpoint[1],
@@ -83,7 +83,7 @@ class TransportCryptoTest {
     @Test
     void plaintextProtectedRequestIsRejected() throws Exception {
         var crypto = crypto(true);
-        for (String path : new String[]{"/api/auth/login", "/api/auth/login/"}) {
+        for (String path : new String[]{"/api/v1/auth/login", "/api/v1/auth/login/"}) {
             var chain = new MockFilterChain();
             var response = new MockHttpServletResponse();
             new TransportCryptoFilter(crypto, mapper)
@@ -101,20 +101,20 @@ class TransportCryptoTest {
 
         var mismatchedPath = new MockHttpServletResponse();
         new TransportCryptoFilter(crypto, mapper).doFilter(
-                jsonRequest("POST", "/api/auth/login",
-                        envelope(key, "POST /api/auth/register", LOGIN_BODY)),
+                jsonRequest("POST", "/api/v1/auth/login",
+                        envelope(key, "POST /api/v1/auth/register", LOGIN_BODY)),
                 mismatchedPath, new MockFilterChain());
         assertThat(mismatchedPath.getStatus()).isEqualTo(400);
         assertThat(mismatchedPath.getContentAsString()).contains("CRYPTO_INVALID");
 
         Map<String, Object> tampered = new LinkedHashMap<>(mapper.readValue(
-                envelope(key, "POST /api/auth/login", LOGIN_BODY), Map.class));
+                envelope(key, "POST /api/v1/auth/login", LOGIN_BODY), Map.class));
         byte[] cipherText = Base64.getDecoder().decode((String) tampered.get("ct"));
         cipherText[0] ^= 1;
         tampered.put("ct", Base64.getEncoder().encodeToString(cipherText));
         var tamperedResponse = new MockHttpServletResponse();
         new TransportCryptoFilter(crypto, mapper).doFilter(
-                jsonRequest("POST", "/api/auth/login", mapper.writeValueAsString(tampered)),
+                jsonRequest("POST", "/api/v1/auth/login", mapper.writeValueAsString(tampered)),
                 tamperedResponse, new MockFilterChain());
         assertThat(tamperedResponse.getStatus()).isEqualTo(400);
         assertThat(tamperedResponse.getContentAsString()).contains("CRYPTO_INVALID");
@@ -130,7 +130,7 @@ class TransportCryptoTest {
         envelope.put("ct", Base64.getEncoder().encodeToString(new byte[16]));
         var response = new MockHttpServletResponse();
         new TransportCryptoFilter(crypto, mapper).doFilter(
-                jsonRequest("POST", "/api/auth/login", mapper.writeValueAsString(envelope)),
+                jsonRequest("POST", "/api/v1/auth/login", mapper.writeValueAsString(envelope)),
                 response, new MockFilterChain());
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("CRYPTO_INVALID");
@@ -139,12 +139,12 @@ class TransportCryptoTest {
     @Test
     void unprotectedRequestsAndOtherMethodsPassThrough() throws Exception {
         var crypto = crypto(true);
-        var request = jsonRequest("POST", "/api/books", "{\"title\":\"边城\",\"author\":\"\"}");
+        var request = jsonRequest("POST", "/api/v1/books", "{\"title\":\"边城\",\"author\":\"\"}");
         var chain = new MockFilterChain();
         new TransportCryptoFilter(crypto, mapper).doFilter(request, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(request);
 
-        var get = new MockHttpServletRequest("GET", "/api/model/settings");
+        var get = new MockHttpServletRequest("GET", "/api/v1/ai/settings");
         var getChain = new MockFilterChain();
         new TransportCryptoFilter(crypto, mapper).doFilter(get, new MockHttpServletResponse(), getChain);
         assertThat(getChain.getRequest()).isSameAs(get);

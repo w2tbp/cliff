@@ -1,7 +1,7 @@
 package com.cliff.config;
 
-import com.cliff.web.ApiError;
-import com.cliff.web.ApiException;
+import com.cliff.common.api.ApiError;
+import com.cliff.common.api.ApiException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
@@ -19,7 +19,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 public class TransportCryptoFilter extends OncePerRequestFilter {
     private static final Set<String> ENCRYPTED = Set.of(
-            "POST /api/auth/login", "POST /api/auth/register", "PUT /api/model/settings");
+            "POST /api/v1/auth/login", "POST /api/v1/auth/register", "PUT /api/v1/ai/settings");
     private static final int MAX_BODY = 64 * 1024;
 
     private final TransportCrypto crypto;

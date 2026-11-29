@@ -1,6 +1,6 @@
 package com.cliff.config;
 
-import com.cliff.web.ApiError;
+import com.cliff.common.api.ApiError;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

@@ -1,7 +1,7 @@
 package com.cliff.config;
 
-import com.cliff.auth.AuthRateLimitFilter;
-import com.cliff.web.ApiError;
+import com.cliff.auth.infrastructure.AuthRateLimitFilter;
+import com.cliff.common.api.ApiError;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -73,10 +73,11 @@ public class SecurityConfig {
                                              ObjectMapper mapper) throws Exception {
         return http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/status", "/api/auth/csrf", "/api/auth/login",
-                                "/api/auth/register", "/api/crypto/params", "/api/health").permitAll()
+                        .requestMatchers("/api/v1/auth/status", "/api/v1/auth/csrf", "/api/v1/auth/login",
+                                "/api/v1/auth/register", "/api/v1/crypto/params", "/api/v1/health").permitAll()
                         .requestMatchers("/api/**").authenticated()
-                        .requestMatchers("/", "/index.html", "/assets/**", "/favicon.svg", "/error").permitAll()
+                        .requestMatchers("/", "/index.html", "/assets/**", "/favicon.svg", "/error",
+                                "/login", "/books/*").permitAll()
                         .anyRequest().denyAll())
                 .securityContext(context -> context.securityContextRepository(contexts).requireExplicitSave(true))
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens))
@@ -85,7 +86,8 @@ public class SecurityConfig {
                 .httpBasic(basic -> basic.disable())
                 .logout(logout -> logout.disable())
                 .headers(headers -> headers.contentSecurityPolicy(csp -> csp
-                        .policyDirectives("default-src 'self'; script-src 'self'; style-src 'self'; "
+                        .policyDirectives("default-src 'self'; script-src 'self'; "
+                                + "style-src 'self' 'unsafe-inline'; "
                                 + "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
                                 + "base-uri 'none'; form-action 'self'")))
                 .exceptionHandling(errors -> errors

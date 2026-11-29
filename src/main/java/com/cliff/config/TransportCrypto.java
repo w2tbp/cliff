@@ -1,6 +1,6 @@
 package com.cliff.config;
 
-import com.cliff.web.ApiException;
+import com.cliff.common.api.ApiException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;

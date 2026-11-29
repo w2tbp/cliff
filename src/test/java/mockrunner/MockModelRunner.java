@@ -1,7 +1,7 @@
 package mockrunner;
 
 import com.cliff.CliffApplication;
-import com.cliff.model.ModelEndpointGuard;
+import com.cliff.ai.domain.ModelEndpointGuard;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;

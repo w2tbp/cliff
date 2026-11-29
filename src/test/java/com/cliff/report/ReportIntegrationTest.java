@@ -1,6 +1,6 @@
 package com.cliff.report;
 
-import com.cliff.analysis.AnalysisService;
+import com.cliff.analysis.application.AnalysisService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -70,7 +70,7 @@ class ReportIntegrationTest {
     void reportCoversAllChaptersWithRefsAndEditOverlay() throws Exception {
         var client = bootstrap("reporter");
         String bookId = seededBook(client, "报告样本", 4, 3);
-        var report = json(client.get("/api/books/" + bookId + "/report"));
+        var report = json(client.get("/api/v1/books/" + bookId + "/report"));
         assertThat(report.get("chapterTable")).hasSize(4);
         assertThat(report.get("analyzedCount").asInt()).isEqualTo(3);
         assertThat(report.get("chapterTable").get(3).get("analyzed").asBoolean()).isFalse();
@@ -85,14 +85,14 @@ class ReportIntegrationTest {
         assertThat(report.get("characters").get(0).get("name").asText()).isEqualTo("翠翠");
         assertThat(report.get("mainEvents").size()).isPositive();
 
-        var shadows = json(client.get("/api/books/" + bookId + "/knowledge/foreshadows"));
-        json(client.post("/api/books/" + bookId + "/knowledge/foreshadows/" + shadows.get(1).get("id").asText()
+        var shadows = json(client.get("/api/v1/books/" + bookId + "/knowledge/foreshadows"));
+        json(client.post("/api/v1/books/" + bookId + "/knowledge/foreshadows/" + shadows.get(1).get("id").asText()
                 + "/decide", Map.of("decision", "confirmed")));
-        report = json(client.get("/api/books/" + bookId + "/report"));
+        report = json(client.get("/api/v1/books/" + bookId + "/report"));
         assertThat(report.get("foreshadows")).hasSize(1);
 
         String autoSynopsis = report.get("synopsis").asText();
-        var edited = json(client.put("/api/books/" + bookId + "/report/edit", Map.of(
+        var edited = json(client.put("/api/v1/books/" + bookId + "/report/edit", Map.of(
                 "synopsis", "用户改写的全书梗概。",
                 "stages", List.of(Map.of("index", 0, "summary", "用户改写的阶段摘要。")),
                 "conclusions", List.of(Map.of("index", 0, "text", "用户改写的结论。")))));
@@ -101,12 +101,12 @@ class ReportIntegrationTest {
         assertThat(edited.get("conclusions").get(0).get("text").asText()).isEqualTo("用户改写的结论。");
         assertThat(edited.get("conclusions").get(0).get("refs").size()).isPositive();
         assertThat(edited.get("editedAt").isNull()).isFalse();
-        assertThat(json(client.get("/api/books/" + bookId + "/report")).get("synopsis").asText())
+        assertThat(json(client.get("/api/v1/books/" + bookId + "/report")).get("synopsis").asText())
                 .isEqualTo("用户改写的全书梗概。");
-        assertThat(client.put("/api/books/" + bookId + "/report/edit",
+        assertThat(client.put("/api/v1/books/" + bookId + "/report/edit",
                 Map.of("synopsis", "  ")).statusCode()).isEqualTo(400);
 
-        var restored = json(client.delete("/api/books/" + bookId + "/report/edit"));
+        var restored = json(client.delete("/api/v1/books/" + bookId + "/report/edit"));
         assertThat(restored.get("synopsis").asText()).isEqualTo(autoSynopsis);
         assertThat(restored.get("editedAt").isNull()).isTrue();
     }
@@ -115,7 +115,7 @@ class ReportIntegrationTest {
     void exportDefaultsExcludeQuotesAndExcerptsAndFlagsIncludeThem() throws Exception {
         var client = bootstrap("exporter");
         String bookId = seededBook(client, "导出样本", 3, 3);
-        var plainMd = client.get("/api/books/" + bookId + "/export/report.md");
+        var plainMd = client.get("/api/v1/books/" + bookId + "/export/report.md");
         assertThat(plainMd.statusCode()).isEqualTo(200);
         assertThat(plainMd.headers().firstValue("Content-Type").orElseThrow())
                 .contains("text/markdown").contains("UTF-8");
@@ -123,13 +123,13 @@ class ReportIntegrationTest {
                 .contains("attachment").contains("filename*=UTF-8''").contains("%E5%AF%BC%E5%87%BA");
         assertThat(plainMd.body()).contains("《导出样本》拆书报告").contains("## 章节功能表")
                 .doesNotContain("翠翠在河边等船。").doesNotContain("短摘录 |");
-        var plainJson = client.get("/api/books/" + bookId + "/export/data.json");
+        var plainJson = client.get("/api/v1/books/" + bookId + "/export/data.json");
         assertThat(plainJson.body()).doesNotContain("\"quote\"").doesNotContain("\"excerpt\"")
                 .contains("\"chapterAnalyses\"").contains("\"characters\"").contains("\"foreshadows\"");
 
-        var richMd = client.get("/api/books/" + bookId + "/export/report.md?quotes=true&excerpts=true");
+        var richMd = client.get("/api/v1/books/" + bookId + "/export/report.md?quotes=true&excerpts=true");
         assertThat(richMd.body()).contains("引用：翠翠在河边等船。").contains("短摘录 |");
-        var richJson = json(client.get("/api/books/" + bookId + "/export/data.json?quotes=true&excerpts=true"));
+        var richJson = MAPPER.readTree(client.get("/api/v1/books/" + bookId + "/export/data.json?quotes=true&excerpts=true").body());
         assertThat(richJson.get("options").get("quotes").asBoolean()).isTrue();
         JsonNode first = richJson.get("chapterAnalyses").get(0);
         assertThat(first.get("excerpt").asText().length()).isLessThanOrEqualTo(60);
@@ -145,8 +145,8 @@ class ReportIntegrationTest {
                 String.class, bookId);
         Path files = DATA.resolve("private/texts/" + bookId);
         assertThat(files).exists();
-        assertThat(client.delete("/api/books/" + bookId).statusCode()).isEqualTo(204);
-        assertThat(client.get("/api/books/" + bookId).statusCode()).isEqualTo(404);
+        assertThat(client.delete("/api/v1/books/" + bookId).statusCode()).isEqualTo(204);
+        assertThat(client.get("/api/v1/books/" + bookId).statusCode()).isEqualTo(404);
         for (String table : new String[] {"chapters", "chapter_analyses", "chapter_analysis_edits",
                 "analysis_tasks", "knowledge_characters", "knowledge_foreshadows", "report_edits"}) {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE book_id = ?",
@@ -155,7 +155,7 @@ class ReportIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM analysis_cache WHERE cache_key = ?",
                 Integer.class, cacheKey)).isZero();
         assertThat(files).doesNotExist();
-        assertThat(client.get("/api/books/" + otherBook + "/report").statusCode()).isEqualTo(200);
+        assertThat(client.get("/api/v1/books/" + otherBook + "/report").statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -165,18 +165,18 @@ class ReportIntegrationTest {
         var stranger = new Client();
         jdbc.update("INSERT INTO accounts(id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
                 UUID.randomUUID().toString(), "stranger", passwords.encode(PASSWORD), Instant.now().toString());
-        assertThat(stranger.post("/api/auth/login", Map.of("username", "stranger", "password", PASSWORD))
+        assertThat(stranger.post("/api/v1/auth/login", Map.of("username", "stranger", "password", PASSWORD))
                 .statusCode()).isEqualTo(200);
         var anonymous = new Client();
         for (Client other : new Client[] {stranger, anonymous}) {
             int expected = other == anonymous ? 401 : 403;
-            assertThat(other.get("/api/books/" + bookId + "/report").statusCode()).isEqualTo(expected);
-            assertThat(other.put("/api/books/" + bookId + "/report/edit",
+            assertThat(other.get("/api/v1/books/" + bookId + "/report").statusCode()).isEqualTo(expected);
+            assertThat(other.put("/api/v1/books/" + bookId + "/report/edit",
                     Map.of("synopsis", "x")).statusCode()).isEqualTo(expected);
-            assertThat(other.delete("/api/books/" + bookId + "/report/edit").statusCode()).isEqualTo(expected);
-            assertThat(other.get("/api/books/" + bookId + "/export/report.md").statusCode()).isEqualTo(expected);
-            assertThat(other.get("/api/books/" + bookId + "/export/data.json").statusCode()).isEqualTo(expected);
-            assertThat(other.delete("/api/books/" + bookId).statusCode()).isEqualTo(expected);
+            assertThat(other.delete("/api/v1/books/" + bookId + "/report/edit").statusCode()).isEqualTo(expected);
+            assertThat(other.get("/api/v1/books/" + bookId + "/export/report.md").statusCode()).isEqualTo(expected);
+            assertThat(other.get("/api/v1/books/" + bookId + "/export/data.json").statusCode()).isEqualTo(expected);
+            assertThat(other.delete("/api/v1/books/" + bookId).statusCode()).isEqualTo(expected);
         }
     }
 
@@ -185,12 +185,12 @@ class ReportIntegrationTest {
         var client = bootstrap("perf");
         String bookId = seededBook(client, "五百章", 500, 500);
         long start = System.nanoTime();
-        var export = client.get("/api/books/" + bookId + "/export/data.json?quotes=true&excerpts=true");
+        var export = client.get("/api/v1/books/" + bookId + "/export/data.json?quotes=true&excerpts=true");
         long exportMs = (System.nanoTime() - start) / 1_000_000;
         assertThat(export.statusCode()).isEqualTo(200);
         assertThat(exportMs).as("500 章导出耗时应 ≤5000ms，实际 %sms", exportMs).isLessThan(5000);
         start = System.nanoTime();
-        var report = client.get("/api/books/" + bookId + "/report");
+        var report = client.get("/api/v1/books/" + bookId + "/report");
         long reportMs = (System.nanoTime() - start) / 1_000_000;
         assertThat(report.statusCode()).isEqualTo(200);
         assertThat(json(report).get("chapterTable")).hasSize(500);
@@ -198,7 +198,7 @@ class ReportIntegrationTest {
 
         String bigBook = seededBook(client, "百万字", 100, 0, 10_000);
         start = System.nanoTime();
-        var search = client.get("/api/books/" + bigBook + "/search?q="
+        var search = client.get("/api/v1/books/" + bigBook + "/search?q="
                 + URLEncoder.encode("翠翠", StandardCharsets.UTF_8));
         long searchMs = (System.nanoTime() - start) / 1_000_000;
         assertThat(search.statusCode()).isEqualTo(200);
@@ -208,7 +208,7 @@ class ReportIntegrationTest {
 
     private Client bootstrap(String username) throws Exception {
         var client = new Client();
-        assertThat(client.post("/api/auth/register", Map.of("username", username, "password", PASSWORD)).statusCode())
+        assertThat(client.post("/api/v1/auth/register", Map.of("username", username, "password", PASSWORD)).statusCode())
                 .isEqualTo(201);
         return client;
     }
@@ -219,7 +219,7 @@ class ReportIntegrationTest {
 
     private String seededBook(Client client, String title, int chapterCount, int analyzedCount, int bodyChars)
             throws Exception {
-        String bookId = json(client.post("/api/books", Map.of("title", title, "author", "测试")))
+        String bookId = json(client.post("/api/v1/books", Map.of("title", title, "author", "测试")))
                 .get("id").asText();
         String ownerId = jdbc.queryForObject("SELECT owner_id FROM books WHERE id = ?", String.class, bookId);
         StringBuilder text = new StringBuilder();
@@ -253,6 +253,10 @@ class ReportIntegrationTest {
     }
 
     private JsonNode json(HttpResponse<String> response) throws Exception {
+        return MAPPER.readTree(response.body()).path("data");
+    }
+
+    private JsonNode error(HttpResponse<String> response) throws Exception {
         return MAPPER.readTree(response.body());
     }
 
@@ -295,7 +299,7 @@ class ReportIntegrationTest {
         }
 
         private String csrf() throws Exception {
-            return json(get("/api/auth/csrf")).get("token").asText();
+            return json(get("/api/v1/auth/csrf")).get("token").asText();
         }
 
         private HttpResponse<String> send(HttpRequest request) {

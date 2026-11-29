@@ -28,23 +28,23 @@ class RestartAndRegistrationTest {
     void duplicateUsernameIsConflictAndSessionsSurviveRestartButNotLogout() throws Exception {
         try (var context = start(true, 20)) {
             port = context.getWebServer().getPort();
-            assertThat(post("/api/auth/register",
+            assertThat(post("/api/v1/auth/register",
                     "{\"username\":\"Reader\",\"password\":\"restart-test-password\"}").statusCode()).isEqualTo(201);
-            var duplicate = post("/api/auth/register",
+            var duplicate = post("/api/v1/auth/register",
                     "{\"username\":\"READER\",\"password\":\"another-test-password\"}");
             assertThat(duplicate.statusCode()).isEqualTo(409);
-            assertThat(mapper.readTree(duplicate.body()).get("code").asText()).isEqualTo("USERNAME_EXISTS");
-            assertThat(post("/api/books", "{\"title\":\"重启后保留\",\"author\":\"\"}").statusCode()).isEqualTo(201);
+            assertThat(mapper.readTree(duplicate.body()).get("errorCode").asText()).isEqualTo("USERNAME_EXISTS");
+            assertThat(post("/api/v1/books", "{\"title\":\"重启后保留\",\"author\":\"\"}").statusCode()).isEqualTo(201);
         }
         try (var context = start(false, 20)) {
             port = context.getWebServer().getPort();
-            assertThat(get(browser, "/api/auth/me").statusCode()).isEqualTo(200);
-            assertThat(mapper.readTree(get(browser, "/api/books").body())).hasSize(1);
-            assertThat(post("/api/auth/logout", "{}").statusCode()).isEqualTo(204);
+            assertThat(get(browser, "/api/v1/auth/me").statusCode()).isEqualTo(200);
+            assertThat(mapper.readTree(get(browser, "/api/v1/books").body()).path("data")).hasSize(1);
+            assertThat(post("/api/v1/auth/logout", "{}").statusCode()).isEqualTo(204);
         }
         try (var context = start(false, 20)) {
             port = context.getWebServer().getPort();
-            assertThat(get(browser, "/api/auth/me").statusCode()).isEqualTo(401);
+            assertThat(get(browser, "/api/v1/auth/me").statusCode()).isEqualTo(401);
             assertThat(context.getBean(JdbcTemplate.class)
                     .queryForObject("SELECT COUNT(*) FROM books", Integer.class)).isEqualTo(1);
         }
@@ -56,7 +56,7 @@ class RestartAndRegistrationTest {
             port = context.getWebServer().getPort();
             var anonymous = HttpClient.newHttpClient();
             for (int index = 0; index < 3; index++) {
-                var response = anonymous.send(HttpRequest.newBuilder(uri("/api/auth/login"))
+                var response = anonymous.send(HttpRequest.newBuilder(uri("/api/v1/auth/login"))
                         .POST(HttpRequest.BodyPublishers.ofString("{}"))
                         .header("Content-Type", "application/json").build(), HttpResponse.BodyHandlers.ofString());
                 assertThat(response.statusCode()).isEqualTo(index < 2 ? 403 : 429);
@@ -64,7 +64,7 @@ class RestartAndRegistrationTest {
             var jdbc = context.getBean(JdbcTemplate.class);
             int before = jdbc.queryForObject("SELECT COUNT(*) FROM SPRING_SESSION", Integer.class);
             for (int index = 0; index < 61; index++) {
-                assertThat(get(anonymous, "/api/auth/csrf").statusCode()).isEqualTo(index < 60 ? 200 : 429);
+                assertThat(get(anonymous, "/api/v1/auth/csrf").statusCode()).isEqualTo(index < 60 ? 200 : 429);
             }
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM SPRING_SESSION", Integer.class))
                     .isEqualTo(before + 60);
@@ -79,7 +79,7 @@ class RestartAndRegistrationTest {
     }
 
     private HttpResponse<String> post(String path, String body) throws Exception {
-        String token = mapper.readTree(get(browser, "/api/auth/csrf").body()).get("token").asText();
+        String token = mapper.readTree(get(browser, "/api/v1/auth/csrf").body()).path("data").get("token").asText();
         return browser.send(HttpRequest.newBuilder(uri(path)).timeout(Duration.ofSeconds(20))
                 .header("Content-Type", "application/json").header("X-CSRF-TOKEN", token)
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());

@@ -1,6 +1,6 @@
 package com.cliff.config;
 
-import com.cliff.auth.AuthRateLimitFilter;
+import com.cliff.auth.infrastructure.AuthRateLimitFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
@@ -16,8 +16,8 @@ class SecurityBoundaryTest {
     void authenticationAttemptsAreBounded() throws Exception {
         var filter = new AuthRateLimitFilter(2, mapper);
         for (int index = 0; index < 3; index++) {
-            var request = new MockHttpServletRequest("POST", "/api/auth/login");
-            request.setServletPath("/api/auth/login");
+            var request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
+            request.setServletPath("/api/v1/auth/login");
             var response = new MockHttpServletResponse();
             filter.doFilter(request, response, new MockFilterChain());
             assertThat(response.getStatus()).isEqualTo(index < 2 ? 200 : 429);
@@ -27,7 +27,7 @@ class SecurityBoundaryTest {
 
     @Test
     void oversizedRequestIsRejectedBeforeController() throws Exception {
-        var request = new MockHttpServletRequest("POST", "/api/books");
+        var request = new MockHttpServletRequest("POST", "/api/v1/books");
         request.setContent(new byte[17 * 1024]);
         var response = new MockHttpServletResponse();
         var chain = new MockFilterChain();

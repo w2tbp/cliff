@@ -5,7 +5,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/crypto")
+@RequestMapping("/api/v1/crypto")
 public class TransportCryptoController {
     private final TransportCrypto crypto;
 
