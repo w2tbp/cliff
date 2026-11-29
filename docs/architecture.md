@@ -2,37 +2,47 @@
 
 ## 总体形态
 
-单体 Spring Boot 应用，内嵌 Vue 前端静态资源，单 JAR 部署；SQLite 单文件数据库；私有数据目录存原文与密钥材料。无消息队列、无外部缓存、无 ORM。
+单体 Spring Boot 应用，内嵌 Vue 前端静态资源（history 路由，SPA 回退），单 JAR 部署；SQLite 单文件数据库；私有数据目录存原文与密钥材料。无消息队列、无外部缓存、无 ORM。
 
 ```
-浏览器 (Vue 3 SPA)
-   │  Cookie 会话 + CSRF
+浏览器 (Vue 3 SPA：Router + Pinia + Axios + Naive UI)
+   │  Cookie 会话 + CSRF；/api/v1 统一信封
    ▼
 Spring Boot (:8080)
-   ├── Controller 层（鉴权入口 + 归属校验 + 参数校验）
-   ├── Service 层（业务逻辑、事务）
-   ├── JdbcTemplate → SQLite (data-dir/cliff.db)
+   ├── interfaces（Controller：鉴权入口 + 归属校验 + 参数校验）
+   ├── application（Service：业务逻辑、事务）
+   ├── domain（领域规则、prompt、守卫）
+   ├── infrastructure（JdbcTemplate → SQLite、文件、模型客户端）
    ├── PrivateStorage → data-dir/private/（原文、模型主密钥）
    └── DeepSeekClient → 用户 BYOK 的模型端点（经 ModelEndpointGuard）
 ```
 
 ## 后端模块职责（src/main/java/com/cliff/）
 
-| 包 | 职责 | 关键类 |
-| --- | --- | --- |
-| auth | 账号、会话、注册开关、CSRF | AccountService、AuthController |
-| book | 书籍 CRUD、归属校验、级联删除 | BookService |
-| manuscript | 导入（TXT/MD/EPUB）、清洗、切章、章节校正、阅读、搜索 | ImportService、EpubTextExtractor、CleaningService、SplitService、ChapterService、SplitSuggestionService、TextStore |
-| model | BYOK 模型设置、Key 加密、SSRF 防护、DeepSeek 调用 | ModelSettingsService、ModelEndpointGuard、DeepSeekClient |
-| analysis | 持久分析任务、预算、缓存、结构化校验与修复、章节校正 | AnalysisService、AnalysisPrompts、ChapterAnalysis |
-| knowledge | 人物/伏笔聚合与管理（确定性，零模型调用） | KnowledgeService |
-| storyboard | 故事板生成：基于章节拆解的场景切分与线索标注（独立任务） | StoryboardService、StoryboardPrompts |
-| report | 全书报告聚合、编辑、Markdown/JSON 导出 | ReportService、ExportService |
-| storage | 私有目录与数据库路径 | PrivateStorage |
-| web | 统一错误格式、健康检查 | ApiException、ApiExceptionHandler |
-| config | 安全、数据库、JSON、传输过滤、配置属性 | SecurityConfig、DatabaseConfig、CliffProperties |
+| 包 | 职责 |
+| --- | --- |
+| auth | 账号、会话、注册开关、CSRF、登录限流 |
+| book | 书籍 CRUD、归属校验、级联删除 |
+| manuscript | 导入（TXT/MD/EPUB）、清洗、切章、章节校正、阅读、搜索 |
+| ai | BYOK 模型设置、Key 加密、SSRF 防护、DeepSeek 调用 |
+| analysis | 持久分析任务、预算、缓存、结构化校验与修复、章节校正 |
+| knowledge | 人物/伏笔聚合与管理（确定性，零模型调用） |
+| storyboard | 故事板生成：基于章节拆解的场景切分与线索标注（独立任务） |
+| report | 全书报告聚合、编辑、Markdown/JSON 导出 |
+| common/api | 统一响应信封、ApiException、全局异常处理 |
+| common/web | 健康检查、SPA history 路由回退 |
+| infrastructure/storage | PrivateStorage、TextStore |
+| config | 安全、数据库、JSON、传输过滤、配置属性 |
 
-新功能放置规则：按业务域进对应包；跨域通用逻辑优先放已有 util 性质的类（如 TextStore），不新建抽象层。
+各业务域内部统一分为 `interfaces`（Controller + DTO）、`application`（Service + DTO）、`domain`（规则/守卫/prompt）、`infrastructure`（仓储与客户端）。新功能按业务域进对应包；跨域通用逻辑优先放已有 util 性质的类（如 TextStore），不新建抽象层。
+
+## 前端分层（frontend/src/）
+
+- `api/http.ts`：axios 实例、`/api/v1` 基址、CSRF 自动获取/刷新、响应信封解包、关键请求加密、blob 透传；`api/types.ts` 集中后端 DTO 类型。
+- `modules/`：按页面/领域拆分的视图（auth、library、workspace、knowledge、storyboard、report、ai），模块内 `*.api.ts` 封装请求。
+- `stores/`：Pinia 的 `auth`（会话/注册开关）与 `books`（书库列表）状态；路由守卫负责登录跳转。
+- `theme/naive.ts`：Naive UI 主题覆盖，仅用于表单、对话框、表格、标签、消息；整体视觉沿用 `style.css` 暖色纸张设计。
+- `router/index.ts`：`/login`、`/`、`/books/:bookId`，history 模式；服务端对 `/login`、`/books/*` 回退 `index.html`。
 
 ## 核心数据流
 
@@ -67,13 +77,14 @@ data-dir/
 
 ## 安全架构
 
-- 会话：Spring Session JDBC，HttpOnly Cookie；CSRF token 经 `/api/auth/csrf` 获取，非 GET 必带。
-- 密码 BCrypt；首个账号注册后注册关闭。
+- 会话：Spring Session JDBC，HttpOnly Cookie；CSRF token 经 `/api/v1/auth/csrf` 获取，非 GET 必带。
+- 密码 Argon2id；首个账号注册后注册关闭。
 - 归属校验：所有书籍接口先 `books.get(ownerId, bookId)`（他人 403、不存在 404）。
 - BYOK Key：AES-GCM 加密存 model_settings（key_cipher/key_nonce），主密钥在 private/model.key；接口只回显掩码。
 - SSRF：ModelEndpointGuard 校验 baseUrl（禁内网/回环/非 http(s)，HttpClient 禁重定向）。
 - 传输：默认允许明文 HTTP（仅限可信内网或回环）；应用不做运行时 TLS 强制，公网必须由前置代理终止 TLS。
-- 关键请求加密（默认开启）：服务启动生成临时 X25519 密钥对，`GET /api/crypto/params` 公开公钥；浏览器为每个受保护请求生成临时密钥对，ECDH → HKDF-SHA256 → AES-256-GCM（AAD 绑定方法与路径），信封 v2 携带 epk/iv/ct。覆盖登录、注册与模型设置三个请求体；每次请求现取参数，服务重启换钥对浏览器透明。该层只降低被动局域网嗅探风险，不防主动中间人，不替代 TLS。
+- 关键请求加密（默认开启）：服务启动生成临时 X25519 密钥对，`GET /api/v1/crypto/params` 公开公钥；浏览器为每个受保护请求生成临时密钥对，ECDH → HKDF-SHA256 → AES-256-GCM（AAD 绑定方法与路径），信封 v2 携带 epk/iv/ct。覆盖登录、注册与模型设置三个请求体；每次请求现取参数，服务重启换钥对浏览器透明。该层只降低被动局域网嗅探风险，不防主动中间人，不替代 TLS。
+- CSP：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'` 等。`style-src` 放开内联样式是 Naive UI CSS-in-JS 与动态面板宽度的需要；脚本仍禁止内联，不得进一步放宽。
 - 日志不输出书名、原文、Key 等用户数据。
 
 ## 部署

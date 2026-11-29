@@ -11,7 +11,7 @@
 ## 2. Tech Stack（不得擅自更换或新增）
 
 - 后端：Java 17 + Spring Boot 3.5，Maven（`-Pweb` 内嵌前端）；Spring JDBC + SQLite + Liquibase，**无 ORM**。
-- 前端：Vue 3 + TypeScript + Vite，无 UI 框架、无状态库（组件内 ref/reactive）。
+- 前端：Vue 3 + TypeScript + Vite + Vue Router + Pinia + Axios；UI 采用 Naive UI，但仅限表单/对话框/表格/标签/消息，必须经主题覆盖保留暖色纸张风格。
 - AI：DeepSeek BYOK，统一走 DeepSeekClient + ModelEndpointGuard（见 docs/ai-workflow.md）。
 - 部署：单 JAR + systemd；备份/恢复 Python 脚本。
 - **新增第三方依赖必须先说明理由并获确认**；生产机资源有限（2 核 4 线程），拒绝重依赖。
@@ -19,10 +19,10 @@
 ## 3. Project Structure
 
 ```
-src/main/java/com/cliff/{auth,book,manuscript,model,analysis,knowledge,report,storage,web,config}
+src/main/java/com/cliff/{auth,book,manuscript,ai,analysis,knowledge,storyboard,report,common,infrastructure,config}
 src/main/resources/db/        # Liquibase 迁移（只增不改）
 src/test/java/                # 同包集成测试 + mockrunner.MockModelRunner
-frontend/src/                 # Vue SPA（组件 + api.ts）
+frontend/src/                 # Vue SPA（api/stores/router/theme/modules）
 scripts/                      # run.sh / install-service.sh / backup.py / restore.py
 docs/                         # 项目知识（见下方索引）
 ```
@@ -37,6 +37,7 @@ docs/                         # 项目知识（见下方索引）
 - 不改与当前任务无关的代码；不擅自删除已有功能；不擅自改数据库结构（确需变更走新增迁移）。
 - **不要擅自修改现有架构；确需调整先说明原因与影响，获确认后实施。**
 - 分层：Controller 只做鉴权入口/归属校验/参数校验；业务在 Service；数据访问统一 JdbcTemplate。
+- API 统一前缀 `/api/v1`，响应信封 `{code,message,data,errorCode,timestamp}`（导出等流式响应除外）；前端只经 `src/api/http.ts` 请求。
 - 异常统一 ApiException(code, 中文 message)；错误码机器可读，提示面向用户。
 - 默认不写注释；只在"为什么"不明显时写一行。
 - 语言细节见模块 AGENTS.md（Java / TypeScript）。
@@ -74,7 +75,7 @@ docs/                         # 项目知识（见下方索引）
 
 ### 安全红线（不可违反）
 1. **DeepSeek Key 保密**：真实 Key 只在用户环境变量 DS_CLIFF；不得打印、落盘、入日志、入 git；验证只报告长度/前缀；读取与传递方式见 docs/development.md。
-2. **敏感信息保护**：密码 BCrypt、会话 HttpOnly Cookie、Key 加密存储只回显掩码；任何接口不得回显密码/Key。登录、注册与模型设置的请求体默认使用 X25519 + AES-256-GCM 应用层加密（`cliff.transport-encryption`，默认开启；`CLIFF_TRANSPORT_ENCRYPTION=false` 仅供本地调试）。默认部署允许内网明文（2026-11-29 用户决策），禁止将服务直接暴露公网明文，公网须自行配置 TLS。
+2. **敏感信息保护**：密码 Argon2id、会话 HttpOnly Cookie、Key 加密存储只回显掩码；任何接口不得回显密码/Key。登录、注册与模型设置的请求体默认使用 X25519 + AES-256-GCM 应用层加密（`cliff.transport-encryption`，默认开启；`CLIFF_TRANSPORT_ENCRYPTION=false` 仅供本地调试）。默认部署允许内网明文（2026-11-29 用户决策），禁止将服务直接暴露公网明文，公网须自行配置 TLS。
 3. SSRF：模型 baseUrl 必须过 ModelEndpointGuard。
 4. 用户原文与分析数据只存私有数据目录，不进静态资源、不进日志。
 5. 越权防护：书籍接口先 `books.get(ownerId, bookId)`。

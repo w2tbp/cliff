@@ -15,7 +15,7 @@
 
 ## 技术栈
 
-Java 17 · Spring Boot 3.5 · SQLite · Vue 3 + TypeScript + Vite · DeepSeek（BYOK）
+Java 17 · Spring Boot 3.5 · SQLite · Vue 3 + TypeScript + Vite + Vue Router + Pinia + Naive UI · DeepSeek（BYOK）
 
 ## 快速开始
 

@@ -15,7 +15,7 @@ SQLite 单文件（`data-dir/cliff.db`），Spring JdbcTemplate 直接 SQL，无
 
 | 表 | 说明 |
 | --- | --- |
-| accounts | id、username（NOCASE 唯一）、password_hash（BCrypt）、created_at |
+| accounts | id、username（NOCASE 唯一）、password_hash（Argon2id）、created_at |
 | books | owner_id→accounts 级联；title、author（默认 ''） |
 | SPRING_SESSION / SPRING_SESSION_ATTRIBUTES | Spring Session JDBC 标准表，会话跨重启有效 |
 

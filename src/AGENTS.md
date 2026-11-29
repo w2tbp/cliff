@@ -4,9 +4,15 @@
 
 ## 分层与包
 
+- 业务域按 `com.cliff.{auth,book,manuscript,ai,analysis,knowledge,storyboard,report}` 分包，域内再分层：
+  - `interfaces/`：Controller + `interfaces/dto`（请求/响应 DTO）；
+  - `application/`：Service + `application/dto`（应用层视图/命令对象）；
+  - `domain/`：领域规则、值对象、prompt、守卫（如 ModelEndpointGuard、ChapterAnalysis）；
+  - `infrastructure/`：JdbcTemplate 仓储、文件与模型客户端。
+- 通用能力：`common/api`（ApiResponse/ApiException/ApiError/ApiExceptionHandler/ApiResponseAdvice）、`common/web`（健康检查、SPA 路由回退）、`infrastructure/storage`（PrivateStorage、TextStore）、`config`。
 - Controller：Principal → `books.get(ownerId, bookId)` 归属校验 → Bean Validation → 调 Service；不写业务逻辑。
 - Service：业务与事务（@Transactional）；数据访问统一 JdbcTemplate + 手写 SQL（无 ORM，不要引入）。
-- 新代码按业务域进 com.cliff.{auth,book,manuscript,model,analysis,knowledge,storyboard,report}；通用存储走 storage/PrivateStorage、TextStore。
+- API 统一前缀 `/api/v1`；成功由 ApiResponseAdvice 包 `{code,message,data,errorCode,timestamp}`，导出等 ResponseEntity 原样返回。DTO 一律独立文件，不塞进 Controller。
 - 配置属性集中在 CliffProperties（cliff.*），不擅自加配置项。
 
 ## Java 约定
