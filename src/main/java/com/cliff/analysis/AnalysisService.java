@@ -34,7 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AnalysisService {
     private static final int PROMPT_OVERHEAD_TOKENS = 900;
-    private static final int OUTPUT_TOKENS_ESTIMATE = 800;
+    // 实测 deepseek-flash 默认高 effort 的推理 token 计入输出，每章约 5 千
+    private static final int OUTPUT_TOKENS_ESTIMATE = 5000;
     private static final int MAX_OUTPUT_TOKENS = 16384;
     private static final int NETWORK_ATTEMPTS = 3;
     private static final int MAX_REPAIRS = 2;

@@ -53,7 +53,7 @@ SQLite 单文件（`data-dir/cliff.db`），Spring JdbcTemplate 直接 SQL，无
 
 | 表 | 说明 |
 | --- | --- |
-| storyboard_tasks | book_id/owner_id 级联；status、model、prompt_version、estimate、budget（可空）、total/done_calls、input/output_tokens、cost、source_sha、result_json（场景数组）、raw_response（各次调用原文数组）、error |
+| storyboard_tasks | book_id/owner_id 级联；status、model、prompt_version、estimate、budget（可空）、total/done_calls、input/output_tokens、cost、source_sha、result_json（lanes 泳道 + scenes[].lane）、raw_response（各次调用原文数组）、error |
 | storyboard_edits | book_id 主键（每书一条覆盖式校正）；base_task_id（校正所基于的任务）、result_json、edited_at |
 
 ## 关键语义（改代码前必读）
@@ -63,5 +63,5 @@ SQLite 单文件（`data-dir/cliff.db`），Spring JdbcTemplate 直接 SQL，无
 - **有效结果** = chapter_analysis_edits.result_json 优先，否则 chapter_analyses.result_json；知识库与报告只读有效结果。
 - **失效传播**：章节原文变化 → content_sha 变化 → cache_key 失配 → 重新分析；编辑基线（base_content_sha）失配时提示冲突。
 - **故事板过期**：storyboard_tasks.source_sha 是"章节 id + 有效拆解结果"的拼接签名；章节或拆解变化即失配 → 看板标记过期，不自动重算。
-- **故事板校正**：storyboard_edits 存整份结果并以 base_task_id 绑定生成任务；重新生成后旧校正不再套用（提示失效），删除该行即恢复自动标注。
+- **故事板校正**：storyboard_edits 存整份结果（含 lanes 与 scenes[].lane）并以 base_task_id 绑定生成任务；重新生成后旧校正不再套用（提示失效），删除该行即恢复自动标注。
 - 删书：BookService 级联删行 + 按 cache_key 清 analysis_cache + 删 texts 目录。

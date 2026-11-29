@@ -26,7 +26,7 @@ Service（任务/预算/缓存）
 
 ## Prompt 规范
 
-- 系统 prompt 集中在 AnalysisPrompts，带版本号（CHAPTER_VERSION="chapter-v1"）；故事板 prompt 在 StoryboardPrompts（storyboard-scene-v1 / storyboard-thread-v1，PROMPT_VERSION 为两者拼接）。
+- 系统 prompt 集中在 AnalysisPrompts，带版本号（CHAPTER_VERSION="chapter-v1"）；故事板 prompt 在 StoryboardPrompts（storyboard-scene-v1 / storyboard-thread-v2，PROMPT_VERSION 为两者拼接）。
 - **改 prompt 必须升版本**：cache_key = sha(章节原文) + prompt 版本，不升版本则旧缓存不失效。
 - 输出契约：只输出一个 JSON 对象；字段名固定；描述用中文；quote 必须原文逐字 ≤50 字；claimType 不得把推断标 fact；不得虚构原文不存在的人物/事件/地点。
 - 枚举变更（如 function 六选一）= 契约变更，必须升版本并同步校验器与前端类型。
@@ -34,7 +34,7 @@ Service（任务/预算/缓存）
 ## 输出校验与修复
 
 - 服务端校验在 AnalysisService.validate：JSON 结构 + ChapterAnalysis 上的 Bean Validation + quote 原文逐字比对；前端 TS 类型不代替服务端校验。
-- 故事板校验（StoryboardService）：场景必须连续覆盖本次全部章节、首尾落在范围内、相邻场景不留空章、fromChapter≤toChapter；线索数组长度等于场景数且只能为 main/hidden/sub。
+- 故事板校验（StoryboardService）：场景必须连续覆盖本次全部章节、首尾落在范围内、相邻场景不留空章、fromChapter≤toChapter；剧情线数组长度等于场景数、名称为非空 ≤12 字、去重后 1–8 条。
 - 校验失败把错误明细回传模型修复，≤2 次；仍失败则该章（故事板为该次调用）标记失败，可重试。
 - quote 校验：必须在章节原文中逐字存在。
 
@@ -43,6 +43,7 @@ Service（任务/预算/缓存）
 - **reasoning_tokens 计入 max_tokens**（deepseek-flash 等推理模型）。MAX_OUTPUT_TOKENS=16384 是实测修复值（4096 会概率性耗尽致空输出）；新分析器输出预算宁大勿小。
 - 空内容 + finish_reason=length → 专门提示"模型输出预算耗尽（推理过长）"，不要当成普通解析失败。
 - 任务级预算：estimate 预估（含 PROMPT_OVERHEAD_TOKENS=900/章）→ start 可设上限 → 超预算停止；网络错误重试 3 次。
+- 预估按真机实测校准（2026-11-28）：拆解每章输出约 5,000 token（OUTPUT_TOKENS_ESTIMATE）；故事板每 20 章块约 18,000、剧情线调用按每章 500（下限 2,000）。推理 token 计入输出是预估偏小的主因，改模型/effort 后需重新校准。
 - 成本控制原则（PRD 7.1）：不是每章调全部分析器；能合并的合并，能条件触发的条件触发；技法类分析只抽样关键章节。
 
 ## 生成内容治理

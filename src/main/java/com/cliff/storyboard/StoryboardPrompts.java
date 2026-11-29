@@ -4,7 +4,7 @@ import java.util.List;
 
 public final class StoryboardPrompts {
     public static final String SCENE_VERSION = "storyboard-scene-v1";
-    public static final String THREAD_VERSION = "storyboard-thread-v1";
+    public static final String THREAD_VERSION = "storyboard-thread-v2";
     public static final String PROMPT_VERSION = SCENE_VERSION + "+" + THREAD_VERSION;
 
     public static final String SCENE_SYSTEM = """
@@ -33,14 +33,14 @@ public final class StoryboardPrompts {
             """;
 
     public static final String THREAD_SYSTEM = """
-            你是小说结构分析器。下面是一部小说的场景清单，请判断每个场景属于哪条剧情线：
-            main = 主线（推动核心目标与核心冲突）；
-            hidden = 暗线（隐藏信息、伏笔、幕后力量）；
-            sub = 次线（支线、感情线、配角线）。
+            你是小说结构分析器。下面是一部小说的场景清单，请为每个场景标注所属剧情线，并给全书剧情线命名。
+            规则：
+            1. 剧情线一般 2–6 条，必须覆盖全部场景；可以使用主线、暗线、次线，也可以按本书实际情节命名（如“查案线”“宫廷线”），每条名称不超过 8 个字。
+            2. 名称要简洁、彼此区分明显，同一部书内保持稳定；不要把每条支线都单独拆成一条线。
             只输出一个 JSON 对象，不要输出任何其他文字：
-            {"threads": ["main", "hidden", "sub", ...]}
-            threads 数组长度必须与场景数量一致，按场景顺序排列，每个元素只能是 main、hidden、sub 之一。
-            必须从全书视角判断，保持同一剧情线前后一致，不要逐段随机切换。
+            {"threads": ["剧情线名称", ...]}
+            threads 数组长度必须与场景数量一致，按场景顺序排列，每个元素是该场景的剧情线名称。
+            必须从全书视角判断，保持同一剧情线前后一致，不要逐场景随机切换。
             """;
 
     private StoryboardPrompts() { }

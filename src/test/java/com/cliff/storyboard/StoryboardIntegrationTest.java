@@ -127,12 +127,17 @@ class StoryboardIntegrationTest {
         assertThat(board.get("stale").asBoolean()).isFalse();
         assertThat(board.get("editedAt").isNull()).isTrue();
         assertThat(board.get("generatedAt").asText()).isNotBlank();
+        JsonNode lanes = board.get("lanes");
+        assertThat(lanes).hasSize(2);
+        assertThat(lanes.get(0).get("id").asText()).isEqualTo("l1");
+        assertThat(lanes.get(0).get("name").asText()).isEqualTo("主线");
+        assertThat(lanes.get(1).get("name").asText()).isEqualTo("暗线");
         JsonNode scenes = board.get("scenes");
         assertThat(scenes).hasSize(2);
         JsonNode first = scenes.get(0);
         assertThat(first.get("fromChapter").asInt()).isEqualTo(1);
         assertThat(first.get("toChapter").asInt()).isEqualTo(2);
-        assertThat(first.get("thread").asText()).isEqualTo("main");
+        assertThat(first.get("lane").asText()).isEqualTo("l1");
         assertThat(first.get("conflict").asText()).isNotBlank();
         assertThat(first.get("emotion").get("from").asText()).isNotBlank();
         assertThat(first.get("emotion").get("to").asText()).isNotBlank();
@@ -140,33 +145,52 @@ class StoryboardIntegrationTest {
         assertThat(first.get("firstChapterId").asText())
                 .isEqualTo(jdbc.queryForObject("SELECT id FROM chapters WHERE book_id = ? AND position = 0",
                         String.class, bookId));
-        assertThat(scenes.get(1).get("thread").asText()).isEqualTo("hidden");
+        assertThat(scenes.get(1).get("lane").asText()).isEqualTo("l2");
         assertThat(scenes.get(1).get("firstChapterId").asText())
                 .isEqualTo(jdbc.queryForObject("SELECT id FROM chapters WHERE book_id = ? AND position = 2",
                         String.class, bookId));
 
-        var edited = json(client.put("/api/books/" + bookId + "/storyboard/edit",
-                Map.of("scenes", List.of(Map.of("index", 0, "thread", "sub")))));
+        var edited = json(client.put("/api/books/" + bookId + "/storyboard/edit", Map.of(
+                "lanes", List.of(
+                        Map.of("id", "l1", "name", "复仇线"),
+                        Map.of("id", "l2", "name", "暗线"),
+                        Map.of("id", "l3", "name", "次线"),
+                        Map.of("id", "l4", "name", "感情线")),
+                "scenes", List.of(
+                        Map.of("index", 0, "lane", "l4"),
+                        Map.of("index", 1, "lane", "l2")))));
         assertThat(edited.get("board").get("editedAt").isNull()).isFalse();
-        assertThat(edited.get("board").get("scenes").get(0).get("thread").asText()).isEqualTo("sub");
-        assertThat(edited.get("board").get("scenes").get(1).get("thread").asText()).isEqualTo("hidden");
+        assertThat(edited.get("board").get("lanes")).hasSize(4);
+        assertThat(edited.get("board").get("lanes").get(0).get("name").asText()).isEqualTo("复仇线");
+        assertThat(edited.get("board").get("scenes").get(0).get("lane").asText()).isEqualTo("l4");
+        assertThat(edited.get("board").get("scenes").get(1).get("lane").asText()).isEqualTo("l2");
 
         var persisted = json(client.get("/api/books/" + bookId + "/storyboard"));
         assertThat(persisted.get("board").get("editedAt").isNull()).isFalse();
-        assertThat(persisted.get("board").get("scenes").get(0).get("thread").asText()).isEqualTo("sub");
+        assertThat(persisted.get("board").get("lanes").get(0).get("name").asText()).isEqualTo("复仇线");
+        assertThat(persisted.get("board").get("scenes").get(0).get("lane").asText()).isEqualTo("l4");
 
-        var badThread = client.put("/api/books/" + bookId + "/storyboard/edit",
-                Map.of("scenes", List.of(Map.of("index", 0, "thread", "other"))));
-        assertThat(badThread.statusCode()).isEqualTo(400);
-        assertThat(json(badThread).get("code").asText()).isEqualTo("INVALID_THREAD");
-        var badScene = client.put("/api/books/" + bookId + "/storyboard/edit",
-                Map.of("scenes", List.of(Map.of("index", 9, "thread", "main"))));
+        var badLane = client.put("/api/books/" + bookId + "/storyboard/edit", Map.of(
+                "lanes", List.of(Map.of("id", "l1", "name", "主线")),
+                "scenes", List.of(Map.of("index", 0, "lane", "missing"), Map.of("index", 1, "lane", "l1"))));
+        assertThat(badLane.statusCode()).isEqualTo(400);
+        assertThat(json(badLane).get("code").asText()).isEqualTo("INVALID_LANE");
+        var duplicateName = client.put("/api/books/" + bookId + "/storyboard/edit", Map.of(
+                "lanes", List.of(Map.of("id", "l1", "name", "主线"), Map.of("id", "l2", "name", "主线")),
+                "scenes", List.of(Map.of("index", 0, "lane", "l1"), Map.of("index", 1, "lane", "l2"))));
+        assertThat(duplicateName.statusCode()).isEqualTo(400);
+        assertThat(json(duplicateName).get("code").asText()).isEqualTo("INVALID_LANE");
+        var badScene = client.put("/api/books/" + bookId + "/storyboard/edit", Map.of(
+                "lanes", List.of(Map.of("id", "l1", "name", "主线")),
+                "scenes", List.of(Map.of("index", 9, "lane", "l1"))));
         assertThat(badScene.statusCode()).isEqualTo(400);
         assertThat(json(badScene).get("code").asText()).isEqualTo("INVALID_SCENE");
 
         var restored = json(client.delete("/api/books/" + bookId + "/storyboard/edit"));
         assertThat(restored.get("board").get("editedAt").isNull()).isTrue();
-        assertThat(restored.get("board").get("scenes").get(0).get("thread").asText()).isEqualTo("main");
+        assertThat(restored.get("board").get("lanes")).hasSize(2);
+        assertThat(restored.get("board").get("lanes").get(0).get("name").asText()).isEqualTo("主线");
+        assertThat(restored.get("board").get("scenes").get(0).get("lane").asText()).isEqualTo("l1");
     }
 
     @Test
@@ -224,6 +248,32 @@ class StoryboardIntegrationTest {
     }
 
     @Test
+    void mapsLegacyThreadBoardToLanes() throws Exception {
+        var client = bootstrap("legacyboard");
+        String bookId = seededBook(client, "旧看板", 2, 2);
+        String ownerId = jdbc.queryForObject("SELECT owner_id FROM books WHERE id = ?", String.class, bookId);
+        String now = Instant.now().toString();
+        String result = """
+                {"generatedAt":"2026-01-01T00:00:00Z","scenes":[\
+                {"title":"旧场景一","summary":"第一幕","fromChapter":1,"toChapter":1,"thread":"hidden",\
+                "conflict":"测试冲突","emotion":{"from":"平静","to":"紧张","trigger":"事件"}},\
+                {"title":"旧场景二","summary":"第二幕","fromChapter":2,"toChapter":2,"thread":"main",\
+                "conflict":"测试冲突","emotion":{"from":"紧张","to":"释然","trigger":"转折"}}]}""";
+        jdbc.update("INSERT INTO storyboard_tasks(id, book_id, owner_id, status, model, prompt_version, estimate, "
+                        + "total_calls, done_calls, cost, source_sha, result_json, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, 'completed', 'mock', 'v1', 0, 2, 2, 0, '', ?, ?, ?)",
+                UUID.randomUUID().toString(), bookId, ownerId, result, now, now);
+
+        var board = json(client.get("/api/books/" + bookId + "/storyboard")).get("board");
+        assertThat(board.get("lanes")).hasSize(3);
+        assertThat(board.get("lanes").get(0).get("name").asText()).isEqualTo("主线");
+        assertThat(board.get("lanes").get(1).get("name").asText()).isEqualTo("暗线");
+        assertThat(board.get("lanes").get(2).get("name").asText()).isEqualTo("次线");
+        assertThat(board.get("scenes").get(0).get("lane").asText()).isEqualTo("hidden");
+        assertThat(board.get("scenes").get(1).get("lane").asText()).isEqualTo("main");
+    }
+
+    @Test
     void requiresModelKeyBeforeGeneration() throws Exception {
         var client = bootstrap("nokey");
         String bookId = seededBook(client, "无密钥", 2, 2);
@@ -231,7 +281,8 @@ class StoryboardIntegrationTest {
         assertThat(rejected.statusCode()).isEqualTo(400);
         assertThat(json(rejected).get("code").asText()).isEqualTo("NO_MODEL_KEY");
         assertThat(client.put("/api/books/" + bookId + "/storyboard/edit",
-                Map.of("scenes", List.of(Map.of("index", 0, "thread", "main")))).statusCode())
+                Map.of("lanes", List.of(Map.of("id", "l1", "name", "主线")),
+                        "scenes", List.of(Map.of("index", 0, "lane", "l1")))).statusCode())
                 .isEqualTo(404);
     }
 
@@ -253,7 +304,8 @@ class StoryboardIntegrationTest {
             assertThat(other.post("/api/books/" + bookId + "/storyboard/start", Map.of()).statusCode())
                     .isEqualTo(expected);
             assertThat(other.put("/api/books/" + bookId + "/storyboard/edit",
-                    Map.of("scenes", List.of(Map.of("index", 0, "thread", "main")))).statusCode())
+                    Map.of("lanes", List.of(Map.of("id", "l1", "name", "主线")),
+                            "scenes", List.of(Map.of("index", 0, "lane", "l1")))).statusCode())
                     .isEqualTo(expected);
             assertThat(other.delete("/api/books/" + bookId + "/storyboard/edit").statusCode()).isEqualTo(expected);
         }
@@ -422,7 +474,7 @@ class StoryboardIntegrationTest {
         int count = 0;
         var matcher = java.util.regex.Pattern.compile("S\\d+（").matcher(user);
         while (matcher.find()) count++;
-        String[] pool = {"main", "hidden", "sub"};
+        String[] pool = {"主线", "暗线", "次线"};
         var root = MAPPER.createObjectNode();
         var threads = root.putArray("threads");
         for (int index = 0; index < count; index++) threads.add(pool[index % pool.length]);

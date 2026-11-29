@@ -55,7 +55,7 @@ public class StoryboardController {
     @PutMapping("/edit")
     StoryboardService.View edit(Principal principal, @PathVariable UUID bookId,
                                 @Valid @RequestBody StoryboardService.EditInput input) {
-        return storyboard.edit(ownedBook(principal, bookId), input.scenes());
+        return storyboard.edit(ownedBook(principal, bookId), input.lanes(), input.scenes());
     }
 
     @DeleteMapping("/edit")

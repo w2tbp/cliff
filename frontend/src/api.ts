@@ -200,7 +200,6 @@ export interface SplitSuggestion {
   outputTokens: number;
   cost: number;
 }
-export type StoryboardThread = "main" | "hidden" | "sub";
 export interface StoryboardTask {
   id: string;
   bookId: string;
@@ -224,6 +223,10 @@ export interface StoryboardTask {
   createdAt: string;
   updatedAt: string;
 }
+export interface StoryboardLane {
+  id: string;
+  name: string;
+}
 export interface StoryboardScene {
   index: number;
   title: string;
@@ -231,7 +234,7 @@ export interface StoryboardScene {
   fromChapter: number;
   toChapter: number;
   firstChapterId: string | null;
-  thread: StoryboardThread;
+  lane: string;
   conflict: string;
   emotion: { from: string; to: string; trigger: string };
 }
@@ -241,6 +244,7 @@ export interface StoryboardBoard {
   model: string;
   stale: boolean;
   editedAt: string | null;
+  lanes: StoryboardLane[];
   scenes: StoryboardScene[];
 }
 export interface StoryboardView {

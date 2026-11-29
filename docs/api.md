@@ -60,8 +60,8 @@ GET /export/report.md、GET /export/data.json，query `quotes`/`excerpts`（默�
 | POST | /estimate | 预估调用次数/token/费用（需已有章节拆解） |
 | POST | /start | body {budget?}（0<budget≤10000）；未拆完或有失效拆解 400 |
 | POST | /{taskId}/cancel | 取消运行中的任务 |
-| PUT | /edit | body {scenes:[{index,thread}]}；thread=main/hidden/sub，保存人工线索校正 |
-| DELETE | /edit | 恢复自动线索标注 |
+| PUT | /edit | body {lanes:[{id,name}], scenes:[{index,lane}]}；整体保存剧情线与场景归属，lanes 1–8 条、名称唯一 ≤12 字，scenes 必须覆盖全部场景 |
+| DELETE | /edit | 恢复自动剧情线标注 |
 
 ### 其他
 GET /api/health → {"status":"UP"}（免鉴权）。

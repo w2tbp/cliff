@@ -40,7 +40,7 @@ Spring Boot (:8080)
 2. **清洗**：规则预览 → 用户确认行号 → 重写 working.txt；**清洗会删除全部 chapters 并置 split_at=NULL**。
 3. **切章**：规则引擎（SplitService）产出 chapters 行（start_offset/end_offset 指向 working.txt）；模型兜底（SplitSuggestionService）只产建议，用户应用后才落库。章节正文 = working.txt 按偏移 substring，不单独存正文。
 4. **分析**：AnalysisService 建持久任务 → 逐章调 DeepSeekClient → JSON 校验（失败回传修复 ≤2 次）→ chapter_analyses 落库（含 raw_response）；cache_key = sha(章节原文) + prompt 版本，命中 analysis_cache 则跳过调用。
-5. **故事板**：StoryboardService 只读有效章节拆解（不读原文）→ 按 20 章分块做场景切分（跨块续接场景由服务端合并）→ 全书一次线索标注（main/hidden/sub）→ storyboard_tasks 落库；人工线索校正存 storyboard_edits，按首次出现章号关联回章节。
+5. **故事板**：StoryboardService 只读有效章节拆解（不读原文）→ 按 20 章分块做场景切分（跨块续接场景由服务端合并）→ 全书一次剧情线标注（模型按书命名 1–8 条，服务端生成泳道 id）→ storyboard_tasks 落库（result_json 含 lanes 与 scenes[].lane）；人工校正存 storyboard_edits，按首次出现章号关联回章节。
 6. **知识库/报告**：从"有效结果"（chapter_analysis_edits 优先于 AI 结果）确定性聚合，**不调模型**。
 7. **删除书籍**：级联删行 + 清 analysis_cache + 删 texts 目录。
 

@@ -183,7 +183,7 @@ class AnalysisIntegrationTest {
         saveSettings(client);
         assertThat(client.post("/api/books/" + bookId + "/analysis/start", Map.of("budget", 0)).statusCode())
                 .isEqualTo(400);
-        var started = json(client.post("/api/books/" + bookId + "/analysis/start", Map.of("budget", 0.01)));
+        var started = json(client.post("/api/books/" + bookId + "/analysis/start", Map.of("budget", 0.049)));
         var task = awaitStatus(client, bookId, "budget_stopped");
         assertThat(task.get("doneChapters").asInt()).isEqualTo(1);
         assertThat(task.get("error").asText()).contains("预算");

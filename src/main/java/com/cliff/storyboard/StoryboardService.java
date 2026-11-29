@@ -23,6 +23,7 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -43,12 +44,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class StoryboardService {
     private static final int CHUNK_SIZE = 20;
     private static final int PROMPT_OVERHEAD_TOKENS = 900;
-    private static final int SCENE_OUTPUT_TOKENS = 2500;
-    private static final int THREAD_OUTPUT_TOKENS = 2000;
+    // 实测每块 20 章的推理 token 计入输出后约 1.6–1.9 万
+    private static final int SCENE_OUTPUT_TOKENS = 18000;
+    private static final int THREAD_OUTPUT_TOKENS_PER_CHAPTER = 500;
+    private static final int MIN_THREAD_OUTPUT_TOKENS = 2000;
+    private static final int MAX_LANES = 8;
+    private static final int MAX_LANE_NAME = 12;
     private static final int MAX_OUTPUT_TOKENS = 16384;
     private static final int NETWORK_ATTEMPTS = 3;
     private static final int MAX_REPAIRS = 2;
-    private static final Set<String> THREADS = Set.of("main", "hidden", "sub");
+    private static final List<LaneView> LEGACY_LANES = List.of(
+            new LaneView("main", "主线"), new LaneView("hidden", "暗线"), new LaneView("sub", "次线"));
 
     private final JdbcTemplate jdbc;
     private final ChapterService chapters;
@@ -76,11 +82,13 @@ public class StoryboardService {
 
     public record Emotion(String from, String to, String trigger) { }
 
+    public record LaneView(String id, String name) { }
+
     public record SceneView(int index, String title, String summary, int fromChapter, int toChapter,
-                            String firstChapterId, String thread, String conflict, Emotion emotion) { }
+                            String firstChapterId, String lane, String conflict, Emotion emotion) { }
 
     public record BoardView(String taskId, String generatedAt, String model, boolean stale, String editedAt,
-                            List<SceneView> scenes) { }
+                            List<LaneView> lanes, List<SceneView> scenes) { }
 
     public record View(TaskView task, BoardView board, boolean ready, int totalChapters, int analyzedChapters,
                        int missingAnalyses, int staleAnalyses, String blockedReason) { }
@@ -88,9 +96,13 @@ public class StoryboardService {
     public record Estimate(int chapters, int analyzedChapters, int calls, long inputTokens, int outputTokens,
                            double cost, String model) { }
 
-    public record ThreadEdit(@NotNull @Min(0) Integer index, @NotBlank String thread) { }
+    public record LaneEdit(@NotBlank @Size(max = 40) String id, @NotBlank @Size(max = MAX_LANE_NAME) String name) { }
 
-    public record EditInput(@NotNull @Size(min = 1, max = 500) List<@Valid ThreadEdit> scenes) { }
+    public record SceneLaneEdit(@NotNull @Min(0) Integer index, @NotBlank @Size(max = 40) String lane) { }
+
+    public record EditInput(
+            @NotNull @Size(min = 1, max = MAX_LANES) List<@Valid LaneEdit> lanes,
+            @NotNull @Size(min = 1, max = 500) List<@Valid SceneLaneEdit> scenes) { }
 
     @EventListener(ApplicationReadyEvent.class)
     public void recoverInterrupted() {
@@ -121,16 +133,18 @@ public class StoryboardService {
             for (int index = 0; index < array.size(); index++) {
                 JsonNode scene = array.get(index);
                 int from = scene.path("fromChapter").asInt();
+                String lane = scene.path("lane").asText("");
+                if (lane.isBlank()) lane = scene.path("thread").asText("");
                 scenes.add(new SceneView(index, scene.path("title").asText(), scene.path("summary").asText(),
                         from, scene.path("toChapter").asInt(), chapterIdAt(prepared.chapters(), from),
-                        scene.path("thread").asText(""), scene.path("conflict").asText(),
+                        lane, scene.path("conflict").asText(),
                         new Emotion(scene.path("emotion").path("from").asText(),
                                 scene.path("emotion").path("to").asText(),
                                 scene.path("emotion").path("trigger").asText())));
             }
             boolean stale = boardRow.sourceSha().isEmpty() || !boardRow.sourceSha().equals(prepared.signature());
             board = new BoardView(boardRow.id(), result.path("generatedAt").asText(boardRow.updatedAt()),
-                    boardRow.model(), stale, editedAt, scenes);
+                    boardRow.model(), stale, editedAt, lanes(result), scenes);
         }
         String blockedReason = prepared.chapters().isEmpty() ? "请先完成切章"
                 : prepared.missing() > 0 ? "还有 " + prepared.missing() + " 章未完成拆解"
@@ -151,7 +165,7 @@ public class StoryboardService {
         int calls = chunks + 1;
         long input = prepared.blocks().stream().mapToLong(block -> block.text().length()).sum()
                 + (long) PROMPT_OVERHEAD_TOKENS * calls;
-        int output = chunks * SCENE_OUTPUT_TOKENS + THREAD_OUTPUT_TOKENS;
+        int output = chunks * SCENE_OUTPUT_TOKENS + threadOutputTokens(prepared.blocks().size());
         double cost = (input * config.inputPrice() + output * config.outputPrice()) / 1_000_000;
         return new Estimate(prepared.chapters().size(), prepared.blocks().size(), calls, input, output,
                 round(cost), config.model());
@@ -185,7 +199,7 @@ public class StoryboardService {
         int calls = chunks + 1;
         long input = prepared.blocks().stream().mapToLong(block -> block.text().length()).sum()
                 + (long) PROMPT_OVERHEAD_TOKENS * calls;
-        int output = chunks * SCENE_OUTPUT_TOKENS + THREAD_OUTPUT_TOKENS;
+        int output = chunks * SCENE_OUTPUT_TOKENS + threadOutputTokens(prepared.blocks().size());
         double estimate = round((input * stored.inputPrice() + output * stored.outputPrice()) / 1_000_000);
         String taskId = UUID.randomUUID().toString();
         String now = Instant.now().toString();
@@ -212,7 +226,7 @@ public class StoryboardService {
     }
 
     @Transactional
-    public View edit(String bookId, List<ThreadEdit> edits) {
+    public View edit(String bookId, List<LaneEdit> laneEdits, List<SceneLaneEdit> sceneEdits) {
         TaskRow boardRow = latestBoardTask(bookId);
         if (boardRow == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NO_STORYBOARD", "尚未生成故事板");
@@ -228,15 +242,30 @@ public class StoryboardService {
         } catch (Exception exception) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "故事板结果读取失败");
         }
+        List<LaneView> lanes = normalizeLanes(laneEdits);
         ArrayNode scenes = (ArrayNode) root.path("scenes");
-        for (ThreadEdit change : edits) {
-            if (!THREADS.contains(change.thread())) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_THREAD", "线索类型不合法");
+        if (sceneEdits.size() != scenes.size()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SCENE", "请为每个场景指定剧情线");
+        }
+        Map<String, LaneView> byId = new HashMap<>();
+        for (LaneView lane : lanes) byId.put(lane.id(), lane);
+        Set<Integer> seen = new HashSet<>();
+        for (SceneLaneEdit change : sceneEdits) {
+            if (change.index() >= scenes.size() || !seen.add(change.index())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SCENE", "场景序号不存在或重复");
             }
-            if (change.index() >= scenes.size()) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SCENE", "场景序号不存在");
+            if (!byId.containsKey(change.lane())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LANE", "剧情线不存在");
             }
-            ((ObjectNode) scenes.get(change.index())).put("thread", change.thread());
+        }
+        ArrayNode laneArray = root.putArray("lanes");
+        for (LaneView lane : lanes) {
+            laneArray.addObject().put("id", lane.id()).put("name", lane.name());
+        }
+        for (SceneLaneEdit change : sceneEdits) {
+            ObjectNode scene = (ObjectNode) scenes.get(change.index());
+            scene.put("lane", change.lane());
+            scene.remove("thread");
         }
         String json;
         try {
@@ -317,21 +346,32 @@ public class StoryboardService {
                 sceneBlocks.add(sceneBlock(index, scenes.get(index)));
             }
             String threadPrompt = StoryboardPrompts.threadUser(bookTitle, scenes.size(), sceneBlocks);
-            if (overBudget(task.budget(), spent, threadPrompt.length(), THREAD_OUTPUT_TOKENS, stored)) {
+            if (overBudget(task.budget(), spent, threadPrompt.length(), threadOutputTokens(blocks.size()), stored)) {
                 finish(taskId, "budget_stopped", "已达预算上限，故事板未生成");
                 return;
             }
             CallResult<List<String>> threads = assignThreads(stored, apiKey, threadPrompt, scenes.size(), handle,
                     rawBodies);
+            List<String> laneNames = new ArrayList<>();
+            for (String name : threads.value()) {
+                if (!laneNames.contains(name)) laneNames.add(name);
+            }
+            List<LaneView> lanes = new ArrayList<>();
+            Map<String, String> laneIds = new HashMap<>();
+            for (int index = 0; index < laneNames.size(); index++) {
+                LaneView lane = new LaneView("l" + (index + 1), laneNames.get(index));
+                lanes.add(lane);
+                laneIds.put(lane.name(), lane.id());
+            }
             List<Scene> finished = new ArrayList<>();
             for (int index = 0; index < scenes.size(); index++) {
                 Scene scene = scenes.get(index);
                 finished.add(new Scene(scene.title(), scene.summary(), scene.fromChapter(), scene.toChapter(),
-                        scene.conflict(), scene.emotion(), threads.value().get(index)));
+                        scene.conflict(), scene.emotion(), laneIds.get(threads.value().get(index))));
             }
             spent += threads.cost(stored);
             progress(taskId, threads, spent);
-            String resultJson = resultJson(finished);
+            String resultJson = resultJson(finished, lanes);
             String rawJson;
             try {
                 rawJson = mapper.writeValueAsString(rawBodies);
@@ -545,22 +585,67 @@ public class StoryboardService {
         }
         if (!threads.isArray()) return "缺少 threads 数组";
         if (threads.size() != sceneCount) return "threads 数量必须为 " + sceneCount;
+        Set<String> names = new HashSet<>();
         for (JsonNode thread : threads) {
-            if (!thread.isTextual() || !THREADS.contains(thread.asText())) {
-                return "线索只能是 main、hidden、sub";
-            }
+            if (!thread.isTextual() || thread.asText().isBlank()) return "每个场景都必须有剧情线名称";
+            String name = thread.asText().strip();
+            if (name.length() > MAX_LANE_NAME) return "剧情线名称最多 " + MAX_LANE_NAME + " 个字";
+            names.add(name);
         }
+        if (names.size() > MAX_LANES) return "全书剧情线最多 " + MAX_LANES + " 条，请合并相近的线";
         return null;
     }
 
     private List<String> parseThreads(String raw) {
         try {
             List<String> threads = new ArrayList<>();
-            mapper.readTree(raw).path("threads").forEach(node -> threads.add(node.asText()));
+            mapper.readTree(raw).path("threads").forEach(node -> threads.add(node.asText().strip()));
             return threads;
         } catch (Exception exception) {
             throw new ApiException(HttpStatus.BAD_GATEWAY, "MODEL_PARSE", "线索结果解析失败");
         }
+    }
+
+    private List<LaneView> normalizeLanes(List<LaneEdit> input) {
+        List<LaneView> lanes = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        Set<String> names = new HashSet<>();
+        for (LaneEdit edit : input) {
+            String id = edit.id().strip();
+            String name = edit.name().strip();
+            if (id.isEmpty() || name.isEmpty()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LANE", "剧情线名称不能为空");
+            }
+            if (name.length() > MAX_LANE_NAME) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LANE",
+                        "剧情线名称最多 " + MAX_LANE_NAME + " 个字");
+            }
+            if (!ids.add(id)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LANE", "剧情线 id 重复");
+            }
+            if (!names.add(name)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_LANE", "剧情线名称不能重复");
+            }
+            lanes.add(new LaneView(id, name));
+        }
+        return lanes;
+    }
+
+    private static List<LaneView> lanes(JsonNode result) {
+        List<LaneView> lanes = new ArrayList<>();
+        JsonNode array = result.path("lanes");
+        if (array.isArray()) {
+            for (JsonNode node : array) {
+                String id = node.path("id").asText("");
+                String name = node.path("name").asText("");
+                if (!id.isBlank() && !name.isBlank()) lanes.add(new LaneView(id, name));
+            }
+        }
+        return lanes.isEmpty() ? LEGACY_LANES : lanes;
+    }
+
+    private static int threadOutputTokens(int chapters) {
+        return Math.max(MIN_THREAD_OUTPUT_TOKENS, chapters * THREAD_OUTPUT_TOKENS_PER_CHAPTER);
     }
 
     private void merge(List<Scene> scenes, List<SceneDraft> drafts) {
@@ -595,9 +680,13 @@ public class StoryboardService {
                 + scene.emotion().to();
     }
 
-    private String resultJson(List<Scene> scenes) {
+    private String resultJson(List<Scene> scenes, List<LaneView> lanes) {
         ObjectNode root = mapper.createObjectNode();
         root.put("generatedAt", Instant.now().toString());
+        ArrayNode laneArray = root.putArray("lanes");
+        for (LaneView lane : lanes) {
+            laneArray.addObject().put("id", lane.id()).put("name", lane.name());
+        }
         ArrayNode array = root.putArray("scenes");
         for (Scene scene : scenes) {
             ObjectNode node = array.addObject();
@@ -605,7 +694,7 @@ public class StoryboardService {
             node.put("summary", scene.summary());
             node.put("fromChapter", scene.fromChapter());
             node.put("toChapter", scene.toChapter());
-            node.put("thread", scene.thread());
+            node.put("lane", scene.lane());
             node.put("conflict", scene.conflict());
             node.putObject("emotion").put("from", scene.emotion().from()).put("to", scene.emotion().to())
                     .put("trigger", scene.emotion().trigger());
@@ -742,7 +831,7 @@ public class StoryboardService {
     }
 
     private record Scene(String title, String summary, int fromChapter, int toChapter, String conflict,
-                         EmotionDraft emotion, String thread) { }
+                         EmotionDraft emotion, String lane) { }
 
     private record ScenePlan(@NotNull @Size(min = 1, max = 60) List<@Valid SceneDraft> scenes) { }
 

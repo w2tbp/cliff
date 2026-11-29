@@ -113,7 +113,7 @@ public final class MockModelRunner {
         int count = 0;
         var matcher = java.util.regex.Pattern.compile("S\\d+（").matcher(user);
         while (matcher.find()) count++;
-        String[] pool = {"main", "hidden", "sub"};
+        String[] pool = {"主线", "暗线", "次线"};
         ObjectNode root = MAPPER.createObjectNode();
         ArrayNode threads = root.putArray("threads");
         for (int index = 0; index < count; index++) threads.add(pool[index % pool.length]);

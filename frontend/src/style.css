@@ -2582,14 +2582,82 @@ dialog.confirm-native::backdrop {
   }
 }
 
-/* 故事板 · 场景卡与三色线索 */
+/* 故事板 · 剧情线泳道 */
 
 .storyboard-dialog {
-  width: min(1120px, calc(100vw - 48px));
+  width: min(1240px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   border-radius: 2px;
   border-color: var(--grid-strong);
+}
+.storyboard-dialog.board-fullscreen {
+  inset: 0;
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  padding: 16px 22px 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.storyboard-dialog.board-fullscreen .storyboard-board {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.storyboard-dialog.board-fullscreen .lane-scroll {
+  flex: 1;
+  min-height: 180px;
+  max-height: none;
+}
+.storyboard-dialog.board-fullscreen #storyboard-title,
+.storyboard-dialog.board-fullscreen .storyboard-sub,
+.storyboard-dialog.board-fullscreen .estimate-card {
+  display: none;
+}
+.storyboard-dialog.board-fullscreen .storyboard-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+}
+.storyboard-dialog.board-fullscreen .storyboard-status {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.storyboard-dialog.board-fullscreen .storyboard-actions {
+  margin-left: auto;
+  align-items: center;
+  gap: 8px;
+}
+.storyboard-dialog.board-fullscreen .budget-label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.storyboard-dialog.board-fullscreen .budget-label input {
+  width: 96px;
+  max-width: 96px;
+  padding: 6px 8px;
+}
+.storyboard-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fullscreen-button {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
 }
 .storyboard-sub {
   margin: 0 0 18px;
@@ -2650,96 +2718,171 @@ dialog.confirm-native::backdrop {
   background: var(--paper-sunken);
   padding: 14px 14px 10px;
 }
-.storyboard-legend {
+.board-toolbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 14px;
-  padding: 0 2px 12px;
-}
-.legend-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.05em;
+  gap: 8px 14px;
+  padding: 0 2px 10px;
+  font-size: 11px;
   color: var(--muted);
 }
-.legend-chip i {
-  display: block;
-  width: 18px;
-  height: 2px;
-  background: var(--thread-color);
+.board-hint {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  color: var(--slate);
 }
-.legend-chip b {
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 600;
-}
-.legend-chip.main {
-  --thread-color: var(--pine);
-}
-.legend-chip.hidden {
-  --thread-color: var(--inference);
-}
-.legend-chip.sub {
-  --thread-color: var(--amber-deep);
-}
-.legend-spacer {
+.toolbar-spacer {
   flex: 1;
 }
-.scene-track {
-  display: flex;
-  align-items: flex-start;
-  overflow-x: auto;
-  padding: 4px 2px 14px;
+.lane-scroll {
+  overflow: auto;
+  max-height: 60vh;
+  border: 1px solid var(--line);
+  background: var(--paper-raised);
   scrollbar-width: thin;
   scrollbar-color: var(--grid-strong) transparent;
-  scroll-snap-type: x proximity;
 }
-.scene-track::-webkit-scrollbar {
-  height: 8px;
+.lane-scroll::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
 }
-.scene-track::-webkit-scrollbar-thumb {
+.lane-scroll::-webkit-scrollbar-thumb {
   background: var(--grid-strong);
 }
-.scene-step {
-  display: flex;
-  align-items: flex-start;
-  flex: 0 0 auto;
-  scroll-snap-align: start;
+.lane-grid {
+  display: grid;
+  min-width: max-content;
 }
-.scene-card {
-  width: 268px;
-  background: var(--paper-raised);
-  border: 1px solid var(--line);
-  border-top: 4px solid var(--thread-color);
-  padding: 12px 14px 10px;
+.lane-axis-head,
+.scene-axis-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--grid-strong);
+  border-right: 1px solid var(--line-soft);
+  background: var(--paper-sunken);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  color: var(--slate);
+}
+.scene-axis-head span:first-child {
+  font-size: 10px;
+  color: var(--ink);
+}
+.lane-axis-head {
+  left: 0;
+  z-index: 4;
+  justify-content: center;
+  border-right-color: var(--grid-strong);
+}
+.lane-head {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px 10px 12px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--grid-strong);
+  border-left: 4px solid var(--lane-color);
+  background: var(--paper-raised);
+  background: color-mix(in srgb, var(--lane-tint) 60%, var(--paper-raised));
+}
+.lane-head-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.lane-name {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 2px 4px;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  color: var(--ink);
+}
+.lane-name:hover,
+.lane-name:focus {
+  border-color: var(--line-input);
+  background: var(--paper-raised);
+  outline: none;
+}
+.lane-count {
+  padding-left: 5px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--slate);
+}
+.lane-delete {
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 2px 5px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--slate);
+  cursor: pointer;
+}
+.lane-delete:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--cinnabar);
+}
+.lane-delete:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.lane-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  border-right: 1px solid var(--line-soft);
+  background: var(--paper-raised);
+  background: color-mix(in srgb, var(--lane-tint) 24%, var(--paper-raised));
+}
+.lane-cell::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: var(--lane-color);
+  opacity: 0.16;
+}
+.scene-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  min-height: 168px;
+  padding: 10px 12px 9px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--lane-color);
+  background: var(--paper-raised);
   cursor: pointer;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease,
     transform 0.15s ease;
 }
-.scene-card.thread-main {
-  --thread-color: var(--pine);
-  --thread-tint: #dbe6e4;
-}
-.scene-card.thread-hidden {
-  --thread-color: var(--inference);
-  --thread-tint: #e2e5ec;
-}
-.scene-card.thread-sub {
-  --thread-color: var(--amber-deep);
-  --thread-tint: #f0e6d4;
-}
 .scene-card:hover {
-  border-color: var(--thread-color);
-  box-shadow: 0 8px 20px rgba(31, 40, 35, 0.1);
+  border-color: var(--lane-color);
+  box-shadow: 0 8px 18px rgba(31, 40, 35, 0.1);
   transform: translateY(-2px);
 }
 .scene-card.no-jump {
@@ -2758,7 +2901,7 @@ dialog.confirm-native::backdrop {
   font-family: var(--font-mono);
   font-size: 10px;
   letter-spacing: 0.06em;
-  color: var(--thread-color);
+  color: var(--lane-color);
 }
 .scene-range {
   font-family: var(--font-mono);
@@ -2766,26 +2909,16 @@ dialog.confirm-native::backdrop {
   letter-spacing: 0.04em;
   color: var(--slate);
 }
-.thread-tag {
-  margin-left: auto;
-  border: 1px solid var(--thread-color);
-  background: var(--thread-tint);
-  padding: 1px 6px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  color: var(--thread-color);
-}
 .scene-card h3 {
   margin: 0;
   font-family: var(--font-serif);
   font-weight: 400;
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.35;
 }
 .scene-fields {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
 }
 .scene-fields > div {
@@ -2794,16 +2927,16 @@ dialog.confirm-native::backdrop {
   gap: 6px;
 }
 .scene-fields dt {
+  padding-top: 2px;
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.06em;
   color: var(--slate);
-  padding-top: 2px;
 }
 .scene-fields dd {
   margin: 0;
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.5;
   color: var(--ink);
 }
 .scene-emotion {
@@ -2814,19 +2947,19 @@ dialog.confirm-native::backdrop {
 }
 .scene-emotion span {
   border: 1px solid var(--line-soft);
-  background: var(--thread-tint);
+  background: var(--lane-tint);
   padding: 0 5px;
 }
 .scene-emotion i {
   font-style: normal;
-  color: var(--thread-color);
+  color: var(--lane-color);
 }
 .scene-trigger {
   margin: 0;
-  border-left: 2px solid var(--thread-color);
+  border-left: 2px solid var(--lane-color);
   padding-left: 7px;
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--muted);
 }
 .scene-card footer {
@@ -2836,16 +2969,15 @@ dialog.confirm-native::backdrop {
   gap: 6px;
   margin-top: auto;
   border-top: 1px dashed var(--line);
-  padding-top: 8px;
+  padding-top: 7px;
 }
-.thread-picker {
+.lane-picker {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  color: var(--muted);
+  min-width: 0;
 }
-.thread-picker select {
+.lane-picker select {
+  max-width: 120px;
   border: 1px solid var(--line-input);
   border-radius: 1px;
   background: var(--paper-raised);
@@ -2856,34 +2988,6 @@ dialog.confirm-native::backdrop {
 .scene-jump {
   font-family: var(--font-mono);
   font-size: 10px;
-}
-.scene-link {
-  position: relative;
-  flex: 0 0 48px;
-  width: 48px;
-  height: 2px;
-  margin: 44px 4px 0;
-  background: var(--thread-color);
-}
-.scene-link::after {
-  content: "";
-  position: absolute;
-  top: -3px;
-  right: -1px;
-  width: 8px;
-  height: 8px;
-  border-top: 2px solid var(--thread-color);
-  border-right: 2px solid var(--thread-color);
-  transform: rotate(45deg);
-}
-.scene-link.to-main {
-  --thread-color: var(--pine);
-}
-.scene-link.to-hidden {
-  --thread-color: var(--inference);
-}
-.scene-link.to-sub {
-  --thread-color: var(--amber-deep);
 }
 .board-foot {
   margin: 2px 2px 0;
@@ -2916,8 +3020,8 @@ dialog.confirm-native::backdrop {
   .storyboard-actions .budget-label input {
     max-width: none;
   }
-  .scene-card {
-    width: 236px;
+  .board-toolbar {
+    align-items: flex-start;
   }
 }
 .legend-count {

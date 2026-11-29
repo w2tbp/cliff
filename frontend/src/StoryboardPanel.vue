@@ -4,9 +4,9 @@ import { askConfirm } from "./confirm";
 import {
   request,
   type StoryboardEstimate,
+  type StoryboardLane,
   type StoryboardScene,
   type StoryboardTask,
-  type StoryboardThread,
   type StoryboardView,
 } from "./api";
 
@@ -22,14 +22,29 @@ const savingScene = ref<number | null>(null);
 const error = ref("");
 const notice = ref("");
 const budgetInput = ref<string | number>("");
+const fullscreen = ref(false);
 let pollTimer: number | undefined;
 
-const threads: StoryboardThread[] = ["main", "hidden", "sub"];
-const threadMeta: Record<StoryboardThread, string> = {
-  main: "主线",
-  hidden: "暗线",
-  sub: "次线",
-};
+const laneColors = [
+  "var(--pine)",
+  "var(--inference)",
+  "var(--amber-deep)",
+  "#7a5c8e",
+  "#3f6f8a",
+  "#8a5a44",
+  "#5b7a4a",
+  "#8a6a3a",
+];
+const laneTints = [
+  "#dbe6e4",
+  "#e2e5ec",
+  "#f0e6d4",
+  "#e8e1ee",
+  "#dde7ee",
+  "#efe2db",
+  "#e1ead9",
+  "#f0e7d3",
+];
 const statusLabel: Record<StoryboardTask["status"], string> = {
   running: "生成中",
   completed: "已完成",
@@ -41,11 +56,26 @@ const statusLabel: Record<StoryboardTask["status"], string> = {
 
 const task = computed(() => view.value?.task ?? null);
 const board = computed(() => view.value?.board ?? null);
-const counts = computed<Record<StoryboardThread, number>>(() => {
-  const result: Record<StoryboardThread, number> = { main: 0, hidden: 0, sub: 0 };
-  for (const scene of board.value?.scenes ?? []) result[scene.thread] += 1;
-  return result;
+const lanes = computed(() => board.value?.lanes ?? []);
+const scenes = computed(() => board.value?.scenes ?? []);
+const sceneCounts = computed(() => {
+  const counts: Record<string, number> = {};
+  for (const lane of lanes.value) counts[lane.id] = 0;
+  for (const scene of scenes.value) counts[scene.lane] = (counts[scene.lane] ?? 0) + 1;
+  return counts;
 });
+const sceneByLane = computed(() => {
+  const map = new Map<string, Set<number>>();
+  for (const lane of lanes.value) map.set(lane.id, new Set());
+  for (const scene of scenes.value) {
+    if (!map.has(scene.lane)) map.set(scene.lane, new Set());
+    map.get(scene.lane)!.add(scene.index);
+  }
+  return map;
+});
+const gridStyle = computed(() => ({
+  gridTemplateColumns: `200px repeat(${scenes.value.length}, 248px)`,
+}));
 const progress = computed(() => {
   const current = task.value;
   if (!current || current.totalCalls === 0) return 0;
@@ -54,6 +84,22 @@ const progress = computed(() => {
 const canGenerate = computed(
   () => !!view.value?.ready && task.value?.status !== "running",
 );
+const canAddLane = computed(() => lanes.value.length < 8);
+
+function laneStyle(index: number) {
+  return {
+    "--lane-color": laneColors[index % laneColors.length],
+    "--lane-tint": laneTints[index % laneTints.length],
+  } as Record<string, string>;
+}
+
+function laneName(id: string) {
+  return lanes.value.find((lane) => lane.id === id)?.name ?? "未归线";
+}
+
+function pad(index: number) {
+  return String(index).padStart(2, "0");
+}
 
 function report(cause: unknown) {
   error.value = cause instanceof Error ? cause.message : "操作失败，请重试";
@@ -70,6 +116,7 @@ function open() {
   error.value = "";
   notice.value = "";
   estimate.value = null;
+  fullscreen.value = false;
   window.clearTimeout(pollTimer);
   view.value = null;
   dialog.value?.showModal();
@@ -80,8 +127,16 @@ function open() {
 }
 
 function close() {
-  window.clearTimeout(pollTimer);
   dialog.value?.close();
+}
+
+function onDialogClose() {
+  window.clearTimeout(pollTimer);
+  fullscreen.value = false;
+}
+
+function toggleFullscreen() {
+  fullscreen.value = !fullscreen.value;
 }
 
 function schedulePoll() {
@@ -101,7 +156,7 @@ async function load(silent = false) {
     if (previous === "running" && task.value?.status !== "running") {
       notice.value =
         task.value?.status === "completed"
-          ? "故事板已生成，可核对场景与线索"
+          ? "故事板已生成，可核对场景与剧情线"
           : "";
     }
     if (!silent) error.value = "";
@@ -149,7 +204,7 @@ async function start() {
     !(await askConfirm({
       title: "重新生成故事板？",
       message:
-        "将重新调用模型切分场景并标注线索，现有线索的人工校正会失效。",
+        "将重新调用模型切分场景并命名剧情线，现有剧情线的人工校正会失效。",
       confirmLabel: "重新生成",
       danger: true,
     }))
@@ -190,27 +245,121 @@ async function cancel() {
   }
 }
 
-async function changeThread(scene: StoryboardScene, event: Event) {
-  const thread = (event.target as HTMLSelectElement)
-    .value as StoryboardThread;
-  if (thread === scene.thread) return;
-  savingScene.value = scene.index;
+function sceneAssignment() {
+  const assignment = new Map<number, string>();
+  for (const scene of scenes.value) assignment.set(scene.index, scene.lane);
+  return assignment;
+}
+
+async function saveBoard(
+  nextLanes: StoryboardLane[],
+  assignment: Map<number, string>,
+  success: string,
+) {
+  if (busy.value || !board.value) return;
+  busy.value = true;
   error.value = "";
   try {
     view.value = await request<StoryboardView>(
       `/books/${props.bookId}/storyboard/edit`,
       {
         method: "PUT",
-        body: JSON.stringify({ scenes: [{ index: scene.index, thread }] }),
+        body: JSON.stringify({
+          lanes: nextLanes.map((lane) => ({ id: lane.id, name: lane.name })),
+          scenes: scenes.value.map((scene) => ({
+            index: scene.index,
+            lane: assignment.get(scene.index) ?? scene.lane,
+          })),
+        }),
       },
     );
-    notice.value = `「${scene.title}」已改为${threadMeta[thread]}`;
+    notice.value = success;
   } catch (cause) {
     report(cause);
     await load(true);
   } finally {
-    savingScene.value = null;
+    busy.value = false;
   }
+}
+
+function blurInput(event: Event) {
+  (event.target as HTMLInputElement).blur();
+}
+
+async function renameLane(lane: StoryboardLane, event: Event) {
+  if (busy.value) return;
+  const input = event.target as HTMLInputElement;
+  const name = input.value.trim();
+  if (name === lane.name) {
+    input.value = lane.name;
+    return;
+  }
+  if (!name || name.length > 12) {
+    error.value = "剧情线名称需为 1–12 个字";
+    input.value = lane.name;
+    return;
+  }
+  if (lanes.value.some((other) => other.id !== lane.id && other.name === name)) {
+    error.value = "剧情线名称不能重复";
+    input.value = lane.name;
+    return;
+  }
+  const next = lanes.value.map((other) =>
+    other.id === lane.id ? { ...other, name } : other,
+  );
+  await saveBoard(next, sceneAssignment(), `剧情线已改名为「${name}」`);
+}
+
+async function addLane() {
+  if (busy.value || !canAddLane.value) return;
+  let name = "新剧情线";
+  let suffix = 2;
+  while (lanes.value.some((lane) => lane.name === name)) {
+    name = `新剧情线 ${suffix}`;
+    suffix += 1;
+  }
+  const next = [...lanes.value, { id: `lane-${Date.now()}`, name }];
+  await saveBoard(
+    next,
+    sceneAssignment(),
+    `已新增「${name}」，可在场景卡片中把场景移入`,
+  );
+}
+
+async function deleteLane(lane: StoryboardLane) {
+  if (busy.value || lanes.value.length <= 1) return;
+  const fallback = lanes.value.find((other) => other.id !== lane.id);
+  if (!fallback) return;
+  const affected = scenes.value.filter((scene) => scene.lane === lane.id);
+  if (
+    !(await askConfirm({
+      title: "删除剧情线？",
+      message: affected.length
+        ? `「${lane.name}」中的 ${affected.length} 幕会并入「${fallback.name}」。`
+        : `「${lane.name}」没有场景，删除后不可恢复。`,
+      confirmLabel: "删除",
+      danger: true,
+    }))
+  )
+    return;
+  const next = lanes.value.filter((other) => other.id !== lane.id);
+  const assignment = sceneAssignment();
+  for (const scene of affected) assignment.set(scene.index, fallback.id);
+  await saveBoard(next, assignment, `已删除「${lane.name}」`);
+}
+
+async function changeSceneLane(scene: StoryboardScene, event: Event) {
+  const lane = (event.target as HTMLSelectElement).value;
+  if (lane === scene.lane || busy.value) return;
+  savingScene.value = scene.index;
+  const assignment = sceneAssignment();
+  assignment.set(scene.index, lane);
+  await saveBoard(
+    lanes.value,
+    assignment,
+    `「${scene.title}」已移入「${laneName(lane)}」`,
+  );
+  savingScene.value = null;
 }
 
 async function restore() {
@@ -218,7 +367,7 @@ async function restore() {
   if (
     !(await askConfirm({
       title: "恢复自动标注？",
-      message: "场景线索会恢复到模型生成的结果，人工修改将被丢弃。",
+      message: "剧情线与场景归属会恢复到模型生成的结果，人工修改将被丢弃。",
       confirmLabel: "恢复自动标注",
       danger: true,
     }))
@@ -245,10 +394,6 @@ function jump(scene: StoryboardScene) {
   close();
 }
 
-function nextThread(index: number): StoryboardThread {
-  return board.value?.scenes[index + 1]?.thread ?? "main";
-}
-
 onUnmounted(() => window.clearTimeout(pollTimer));
 
 defineExpose({ open, close });
@@ -258,17 +403,28 @@ defineExpose({ open, close });
   <dialog
     ref="dialog"
     class="storyboard-dialog"
+    :class="{ 'board-fullscreen': fullscreen }"
     aria-labelledby="storyboard-title"
+    @close="onDialogClose"
   >
     <div class="dialog-heading">
-      <p class="eyebrow">STORYBOARD · SCENE BOARD</p>
-      <button class="close-button" aria-label="关闭故事板" @click="close">
-        ×
-      </button>
+      <p class="eyebrow">STORYBOARD · SWIMLANES</p>
+      <div class="storyboard-head-actions">
+        <button
+          class="text-button fullscreen-button"
+          :aria-pressed="fullscreen"
+          @click="toggleFullscreen"
+        >
+          {{ fullscreen ? "退出全屏" : "全屏" }}
+        </button>
+        <button class="close-button" aria-label="关闭故事板" @click="close">
+          ×
+        </button>
+      </div>
     </div>
     <h2 id="storyboard-title">《{{ bookTitle }}》故事板</h2>
     <p class="storyboard-sub">
-      以场景为最小结构单位：一幕可以是一章中的一段，也可以跨越数章。
+      一条剧情线一条泳道，横向为故事顺序；一幕可以是一章中的一段，也可以跨越数章。
     </p>
 
     <p v-if="loading" class="muted">正在读取故事板…</p>
@@ -291,7 +447,7 @@ defineExpose({ open, close });
             {{ view.analyzedChapters }} 章</span
           >
           <span v-if="board?.editedAt" class="badge vermilion"
-            >线索人工校正</span
+            >剧情线人工校正</span
           >
           <span v-if="board?.stale" class="badge warn">看板已过期</span>
         </div>
@@ -375,20 +531,20 @@ defineExpose({ open, close });
       <p v-if="notice" class="success-message" role="status">{{ notice }}</p>
 
       <section v-if="board" class="storyboard-board">
-        <div class="storyboard-legend">
-          <span
-            v-for="thread in threads"
-            :key="thread"
-            class="legend-chip"
-            :class="thread"
-          >
-            <i aria-hidden="true"></i>{{ threadMeta[thread] }}
-            <b>{{ counts[thread] }}</b>
-          </span>
-          <span class="legend-spacer"></span>
+        <div class="board-toolbar">
+          <span class="board-hint">泳道 = 剧情线 · 横向为故事顺序 →</span>
           <span class="legend-count"
-            >共 {{ board.scenes.length }} 幕 · 横向滚动</span
+            >共 {{ board.scenes.length }} 幕 · {{ lanes.length }} 条剧情线</span
           >
+          <span class="toolbar-spacer"></span>
+          <button
+            class="text-button"
+            :disabled="busy || !canAddLane"
+            :title="canAddLane ? '' : '最多 8 条剧情线'"
+            @click="addLane"
+          >
+            ＋ 新增剧情线
+          </button>
           <button
             v-if="board.editedAt"
             class="text-button"
@@ -398,79 +554,120 @@ defineExpose({ open, close });
             恢复自动标注
           </button>
         </div>
-        <div class="scene-track" role="list" aria-label="场景卡片">
-          <div
-            v-for="(scene, index) in board.scenes"
-            :key="scene.index"
-            class="scene-step"
-            role="listitem"
-          >
-            <article
-              class="scene-card"
-              :class="['thread-' + scene.thread, { 'no-jump': !scene.firstChapterId }]"
-              @click="jump(scene)"
+
+        <div class="lane-scroll">
+          <div class="lane-grid" :style="gridStyle" role="table" aria-label="剧情线泳道看板">
+            <div class="lane-axis-head" role="columnheader">
+              剧情线 \ 场景
+            </div>
+            <div
+              v-for="scene in scenes"
+              :key="'axis-' + scene.index"
+              class="scene-axis-head"
+              role="columnheader"
             >
-              <header>
-                <span class="scene-no"
-                  >S{{ String(scene.index + 1).padStart(2, "0") }}</span
-                >
-                <span class="scene-range"
-                  >第{{ scene.fromChapter
-                  }}<template v-if="scene.toChapter !== scene.fromChapter"
-                    >–{{ scene.toChapter }}</template
-                  >章</span
-                >
-                <span class="thread-tag" :class="scene.thread">{{
-                  threadMeta[scene.thread]
-                }}</span>
-              </header>
-              <h3>{{ scene.title }}</h3>
-              <dl class="scene-fields">
-                <div>
-                  <dt>冲突</dt>
-                  <dd>{{ scene.conflict || "未标注" }}</dd>
+              <span>S{{ pad(scene.index + 1) }}</span>
+              <span
+                >第{{ scene.fromChapter
+                }}<template v-if="scene.toChapter !== scene.fromChapter"
+                  >–{{ scene.toChapter }}</template
+                >章</span
+              >
+            </div>
+
+            <template v-for="(lane, laneIndex) in lanes" :key="lane.id">
+              <div class="lane-head" :style="laneStyle(laneIndex)" role="rowheader">
+                <div class="lane-head-main">
+                  <input
+                    class="lane-name"
+                    :value="lane.name"
+                    maxlength="12"
+                    :disabled="busy"
+                    :aria-label="`剧情线名称：${lane.name}`"
+                    @change="renameLane(lane, $event)"
+                    @keydown.enter="blurInput"
+                  />
+                  <span class="lane-count">{{ sceneCounts[lane.id] ?? 0 }} 幕</span>
                 </div>
-                <div>
-                  <dt>情感</dt>
-                  <dd class="scene-emotion">
-                    <span>{{ scene.emotion.from || "—" }}</span>
-                    <i aria-hidden="true">→</i>
-                    <span>{{ scene.emotion.to || "—" }}</span>
-                  </dd>
-                </div>
-              </dl>
-              <p v-if="scene.emotion.trigger" class="scene-trigger">
-                触发 · {{ scene.emotion.trigger }}
-              </p>
-              <footer>
-                <label class="thread-picker" @click.stop>
-                  <span>线索</span>
-                  <select
-                    :value="scene.thread"
-                    :disabled="savingScene !== null || busy"
-                    :aria-label="`修改「${scene.title}」的线索归属`"
-                    @change="changeThread(scene, $event)"
-                  >
-                    <option value="main">主线</option>
-                    <option value="hidden">暗线</option>
-                    <option value="sub">次线</option>
-                  </select>
-                </label>
                 <button
-                  class="text-button scene-jump"
-                  :disabled="!scene.firstChapterId"
-                  @click.stop="jump(scene)"
+                  class="lane-delete"
+                  :disabled="busy || lanes.length <= 1"
+                  :title="lanes.length <= 1 ? '至少保留一条剧情线' : `删除「${lane.name}」`"
+                  :aria-label="`删除剧情线 ${lane.name}`"
+                  @click="deleteLane(lane)"
                 >
-                  第{{ scene.fromChapter }}章 ↗
+                  ×
                 </button>
-              </footer>
-            </article>
-            <span
-              v-if="index < board.scenes.length - 1"
-              class="scene-link"
-              :class="'to-' + nextThread(index)"
-              aria-hidden="true"
-            ></span>
+              </div>
+
+              <div
+                v-for="scene in scenes"
+                :key="lane.id + '-' + scene.index"
+                class="lane-cell"
+                :style="laneStyle(laneIndex)"
+                role="cell"
+              >
+                <article
+                  v-if="sceneByLane.get(lane.id)?.has(scene.index)"
+                  class="scene-card"
+                  :class="{ 'no-jump': !scene.firstChapterId }"
+                  @click="jump(scene)"
+                >
+                  <header>
+                    <span class="scene-no">S{{ pad(scene.index + 1) }}</span>
+                    <span class="scene-range"
+                      >第{{ scene.fromChapter
+                      }}<template v-if="scene.toChapter !== scene.fromChapter"
+                        >–{{ scene.toChapter }}</template
+                      >章</span
+                    >
+                  </header>
+                  <h3>{{ scene.title }}</h3>
+                  <dl class="scene-fields">
+                    <div>
+                      <dt>冲突</dt>
+                      <dd>{{ scene.conflict || "未标注" }}</dd>
+                    </div>
+                    <div>
+                      <dt>情感</dt>
+                      <dd class="scene-emotion">
+                        <span>{{ scene.emotion.from || "—" }}</span>
+                        <i aria-hidden="true">→</i>
+                        <span>{{ scene.emotion.to || "—" }}</span>
+                      </dd>
+                    </div>
+                  </dl>
+                  <p v-if="scene.emotion.trigger" class="scene-trigger">
+                    触发 · {{ scene.emotion.trigger }}
+                  </p>
+                  <footer>
+                    <label class="lane-picker" @click.stop>
+                      <select
+                        :value="scene.lane"
+                        :disabled="busy || savingScene === scene.index"
+                        :aria-label="`修改「${scene.title}」的剧情线`"
+                        @change="changeSceneLane(scene, $event)"
+                      >
+                        <option
+                          v-for="option in lanes"
+                          :key="option.id"
+                          :value="option.id"
+                        >
+                          {{ option.name }}
+                        </option>
+                      </select>
+                    </label>
+                    <button
+                      class="text-button scene-jump"
+                      :disabled="!scene.firstChapterId"
+                      @click.stop="jump(scene)"
+                    >
+                      第{{ scene.fromChapter }}章 ↗
+                    </button>
+                  </footer>
+                </article>
+              </div>
+            </template>
           </div>
         </div>
         <p class="board-foot">
