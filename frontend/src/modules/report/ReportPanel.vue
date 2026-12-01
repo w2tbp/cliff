@@ -221,30 +221,32 @@ defineExpose({ open, close });
         </section>
         <section>
           <h3>章节功能表</h3>
-          <table class="report-table">
-            <thead>
-              <tr><th>章</th><th>标题</th><th>字数</th><th>功能</th><th>钩子</th><th>来源</th><th>状态</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in report.chapterTable" :key="row.chapterId">
-                <td>{{ row.position + 1 }}</td>
-                <td>
-                  <button class="text-button" @click="jump(row.chapterId)">{{ row.title }}</button>
-                </td>
-                <td>{{ row.charCount }}</td>
-                <td>{{ row.function ?? "未拆解" }}</td>
-                <td>
-                  <StrengthMeter
-                    v-if="row.hookStrength !== null"
-                    :value="row.hookStrength"
-                  />
-                  <template v-else>-</template>
-                </td>
-                <td>{{ row.source === "user" ? "人工校正" : row.source === "ai" ? "AI 原版" : "-" }}</td>
-                <td>{{ !row.analyzed ? "未拆解" : row.stale ? "待更新" : "正常" }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="report-table-scroll">
+            <table class="report-table">
+              <thead>
+                <tr><th>章</th><th>标题</th><th>字数</th><th>功能</th><th>钩子</th><th>来源</th><th>状态</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in report.chapterTable" :key="row.chapterId">
+                  <td>{{ row.position + 1 }}</td>
+                  <td>
+                    <button class="text-button" @click="jump(row.chapterId)">{{ row.title }}</button>
+                  </td>
+                  <td>{{ row.charCount }}</td>
+                  <td>{{ row.function ?? "未拆解" }}</td>
+                  <td>
+                    <StrengthMeter
+                      v-if="row.hookStrength !== null"
+                      :value="row.hookStrength"
+                    />
+                    <template v-else>-</template>
+                  </td>
+                  <td>{{ row.source === "user" ? "人工校正" : row.source === "ai" ? "AI 原版" : "-" }}</td>
+                  <td>{{ !row.analyzed ? "未拆解" : row.stale ? "待更新" : "正常" }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </section>
         <section>
           <h3>结论</h3>

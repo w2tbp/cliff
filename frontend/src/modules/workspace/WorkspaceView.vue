@@ -317,7 +317,12 @@ function scrollToHighlight(force = true) {
   const markTop = markBox.top - contentBox.top;
   if (!force && markTop >= 0 && markTop + markBox.height <= content.clientHeight)
     return;
-  content.scrollTop += markTop - content.clientHeight / 2 + markBox.height / 2;
+  // 移动端阅读区不内滚，改由页面滚动定位
+  if (content.scrollHeight > content.clientHeight + 1) {
+    content.scrollTop += markTop - content.clientHeight / 2 + markBox.height / 2;
+  } else {
+    mark.scrollIntoView({ block: "center" });
+  }
 }
 
 function toggleMerge(id: string) {
