@@ -50,6 +50,7 @@ const readerRef = ref<HTMLPreElement>();
 const markRef = ref<HTMLElement>();
 const splitCandidate = ref<number | null>(null);
 const highlight = ref<{ start: number; end: number } | null>(null);
+const readerCollapsed = ref(false);
 const editView = ref<ChapterAnalysis | null>(null);
 const knowledgePanel = ref<InstanceType<typeof KnowledgePanel>>();
 const reportPanel = ref<InstanceType<typeof ReportPanel>>();
@@ -255,6 +256,8 @@ async function loadChapter(id: string, offset?: number, length?: number) {
     offset !== undefined && length
       ? { start: offset, end: offset + length }
       : null;
+  // 定位到证据/搜索命中时必须展开正文，否则看不到高亮
+  if (highlight.value) readerCollapsed.value = false;
   await nextTick();
   if (highlight.value) scrollToHighlight();
   else readerRef.value?.scrollTo(0, 0);
@@ -263,7 +266,7 @@ async function loadChapter(id: string, offset?: number, length?: number) {
 function scrollToHighlight(force = true) {
   const content = readerRef.value;
   const mark = markRef.value;
-  if (!mark || !content) return;
+  if (!mark || !content || readerCollapsed.value) return;
   const contentBox = content.getBoundingClientRect();
   const markBox = mark.getBoundingClientRect();
   const markTop = markBox.top - contentBox.top;
@@ -275,6 +278,11 @@ function scrollToHighlight(force = true) {
   } else {
     mark.scrollIntoView({ block: "center" });
   }
+}
+
+function toggleReader() {
+  readerCollapsed.value = !readerCollapsed.value;
+  if (readerCollapsed.value) splitCandidate.value = null;
 }
 
 function toggleMerge(id: string) {
@@ -656,13 +664,23 @@ load();
           @rename="startRename"
           @remove="deleteChapter"
         />
-        <article class="reader">
+        <article class="reader" :class="{ collapsed: readerCollapsed }">
           <template v-if="current">
             <div class="reader-heading">
               <h3>{{ current.chapter.title }}</h3>
-              <span class="muted"
-                >{{ current.chapter.charCount.toLocaleString() }} 字</span
-              >
+              <div class="reader-heading-meta">
+                <span class="muted"
+                  >{{ current.chapter.charCount.toLocaleString() }} 字</span
+                >
+                <button
+                  class="text-button"
+                  type="button"
+                  :aria-expanded="!readerCollapsed"
+                  @click="toggleReader"
+                >
+                  {{ readerCollapsed ? "展开正文" : "折叠正文" }}
+                </button>
+              </div>
             </div>
             <div class="reader-nav">
               <button class="text-button" :disabled="busy" @click="step(-1)">
