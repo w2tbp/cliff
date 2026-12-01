@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
-import { NInput, NModal } from "naive-ui";
+import { NButton, NInput, NModal } from "naive-ui";
 import { useRouter } from "vue-router";
 import AnalysisEditDialog from "./components/AnalysisEditDialog.vue";
 import KnowledgePanel from "../knowledge/KnowledgePanel.vue";
