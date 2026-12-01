@@ -42,5 +42,5 @@
 ## 验证
 
 - `npm run build` 含 vue-tsc --noEmit，必须零类型错误（Node 22）。
-- UI 改动必须浏览器走真实流程验收（方法见 docs/development.md）；控制台零报错（导入前 /source 404、无分析结果时章节分析 404 属预期）。
+- UI 改动必须用 Qoder 自带浏览器（in-app browser）走真实流程验收（方法见 docs/development.md）；headless 浏览器脚本仅用于视口仿真等自带浏览器做不到的场景。控制台零报错（导入前 /source 404、无分析结果时章节分析 404 属预期）。
 - 构建产物刷新到运行中服务：见 docs/development.md 的静态资源热刷新命令。

@@ -40,7 +40,7 @@ mvn -Pweb clean package -Dnpm.executable=D:/tools/nvm/v22.19.0/npm.cmd
 ## 验收基线
 
 - 全量 `mvn test` 全绿（当前 71 个）；`python scripts/test_backup.py`、`python scripts/test_restore.py` 共 6/6。
-- 浏览器验收走真实流程：注册/登录 → 导入（含 EPUB）→ 清洗 → 切章/校正 → 分析 → 故事板 → 知识库 → 报告/导出/删除；控制台零报错（导入前 /source 的 404 NO_SOURCE、未生成分析时章节分析的 404 属预期）。
+- 浏览器验收用 Qoder 自带浏览器（in-app browser，node_repl 驱动：`tab.ax` 设值/点击、`automation.snapshot` 取 uid 点击、`automation.evaluateScript` 断言、`tab.screenshot` 截图）走真实流程：注册/登录 → 导入（含 EPUB）→ 清洗 → 切章/校正 → 分析 → 故事板 → 知识库 → 报告/导出/删除；控制台零报错（导入前 /source 的 404 NO_SOURCE、未生成分析时章节分析的 404 属预期）。需视口仿真（如 390px 移动端）时改用 headless Chrome CDP 脚本。
 - 深链接刷新：在 `/books/{id}` 直接刷新必须仍进入工作区（SpaController 回退 + 会话 Cookie）；退出后登录页首个请求不应出现 CSRF 403。
 - 真实书素材：《食南之徒》EPUB（用户本机 `F:/documentes/电子书/小说/马伯庸/`），基准约 17.4 万字、16 章；用真实 Key 跑分析前控制章数与预算，花费要报告。
 - 性能基线：500 章导出 <5s，百万字搜索 <500ms（ReportIntegrationTest / ManuscriptIntegrationTest）。
