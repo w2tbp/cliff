@@ -16,6 +16,7 @@ mvn -Pweb clean package -Dnpm.executable=D:/tools/nvm/v22.19.0/npm.cmd
 
 ## 本地运行与调试
 
+- 启动 JAR：Linux/Git Bash 用 `bash scripts/run.sh`，Windows 用 `scripts\run.bat`（纯 cmd 入口，内部调 PowerShell，不依赖 Git Bash；参数/环境变量与 run.sh 一致：`--jar/--port/--data-dir/--dev`、`CLIFF_JAR/SERVER_PORT/CLIFF_DATA_DIR/JAVA_BIN/JAVA_OPTS`）。
 - **`clean` 会删掉 `target/cp.txt`**。类路径方式起服务前必须再生：`mvn -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt`，否则 `NoClassDefFoundError: ObjectMapper`。
 - 本地 mock 服务（9090，不消耗真实额度）：
   `java -Dfile.encoding=UTF-8 -cp "target/classes;target/test-classes;$(cat target/cp.txt)" mockrunner.MockModelRunner --server.port=9090 --cliff.data-dir=.local/browser-data --spring.profiles.active=dev`

@@ -27,6 +27,8 @@ mvn -Pweb clean package
 
 # 本机调试运行（仅监听 127.0.0.1:8080）
 bash scripts/run.sh --dev
+# Windows（cmd/PowerShell，不依赖 Git Bash）
+scripts\run.bat --dev
 ```
 
 浏览器打开 `http://127.0.0.1:8080`：注册首个账号（此后注册自动关闭）→ 新建书籍 → 导入原文 → 清洗切章 → 在「模型设置」填入自己的 DeepSeek Key → AI 拆解 → 知识库 → 报告与导出。
