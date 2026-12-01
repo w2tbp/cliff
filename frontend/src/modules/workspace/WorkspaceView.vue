@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { NButton, NInput, NModal } from "naive-ui";
 import { useRouter } from "vue-router";
 import AnalysisEditDialog from "./components/AnalysisEditDialog.vue";
@@ -51,6 +51,7 @@ const markRef = ref<HTMLElement>();
 const splitCandidate = ref<number | null>(null);
 const highlight = ref<{ start: number; end: number } | null>(null);
 const readerCollapsed = ref(false);
+const showBackToTop = ref(false);
 const editView = ref<ChapterAnalysis | null>(null);
 const knowledgePanel = ref<InstanceType<typeof KnowledgePanel>>();
 const reportPanel = ref<InstanceType<typeof ReportPanel>>();
@@ -283,6 +284,14 @@ function scrollToHighlight(force = true) {
 function toggleReader() {
   readerCollapsed.value = !readerCollapsed.value;
   if (readerCollapsed.value) splitCandidate.value = null;
+}
+
+function onWindowScroll() {
+  showBackToTop.value = window.scrollY > 480;
+}
+
+function backToTop() {
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function toggleMerge(id: string) {
@@ -526,6 +535,12 @@ async function deleteBook() {
     busy.value = false;
   }
 }
+
+onMounted(() => {
+  window.addEventListener("scroll", onWindowScroll, { passive: true });
+  onWindowScroll();
+});
+onUnmounted(() => window.removeEventListener("scroll", onWindowScroll));
 
 void loadBook();
 load();
@@ -801,5 +816,14 @@ load();
       </div>
     </NModal>
     </section>
+    <button
+      v-if="showBackToTop"
+      class="back-to-top"
+      type="button"
+      aria-label="返回顶部"
+      @click="backToTop"
+    >
+      ↑
+    </button>
   </main>
 </template>
