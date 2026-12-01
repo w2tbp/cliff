@@ -41,7 +41,8 @@ async function loadParams(): Promise<CryptoParams> {
     cache: "no-store",
   });
   if (!response.ok) throw new Error("无法读取传输加密参数");
-  return (await response.json()) as CryptoParams;
+  const envelope = (await response.json()) as { data: CryptoParams };
+  return envelope.data;
 }
 
 function toBase64(bytes: Uint8Array): string {
