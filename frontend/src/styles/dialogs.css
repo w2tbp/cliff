@@ -1,0 +1,279 @@
+dialog {
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 30px;
+  background: #f5f7f1;
+  color: #1f2823;
+  box-shadow: 0 25px 90px #1f282333;
+}
+dialog::backdrop {
+  background: #1f282366;
+  backdrop-filter: blur(3px);
+}
+.modal-panel {
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 30px;
+  background: #f5f7f1;
+  color: #1f2823;
+  box-shadow: 0 25px 90px #1f282333;
+  text-align: left;
+}
+.modal-panel h2 {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  margin-bottom: 10px;
+}
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 15px;
+}
+.close-button {
+  border: 0;
+  background: none;
+  font-size: 25px;
+  line-height: 20px;
+  color: #6b6e62;
+  padding: 4px;
+}
+dialog h2 {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  margin-bottom: 10px;
+}
+.dialog-form {
+  margin-top: 25px;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+}
+.dialog-actions .primary-button {
+  margin-top: 0;
+}
+.optional {
+  display: inline;
+  color: #8f9185;
+}
+.loading-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  min-height: 60vh;
+  color: #727d76;
+  font-size: 13px;
+}
+.loading-line {
+  width: 25px;
+  height: 3px;
+  background: #2f6b55;
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@keyframes pulse {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (min-width: 1500px) {
+  .auth-story {
+    padding-top: 60px;
+  }
+  .book-drawing {
+    height: 180px;
+    margin-top: 65px;
+  }
+  .auth-layout {
+    min-height: 780px;
+  }
+  .auth-form-panel {
+    padding: 60px;
+  }
+}
+@media (max-width: 1000px) {
+  .auth-story {
+    padding: 35px 30px;
+  }
+  .story-footer {
+    left: 30px;
+    right: 30px;
+  }
+  .auth-story h1 {
+    font-size: 45px;
+  }
+  .auth-form-panel {
+    padding: 25px;
+  }
+  .book-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .workspace {
+    padding: 35px 30px 20px;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .book-cover {
+    height: 230px;
+  }
+}
+@media (max-width: 720px) {
+  .topbar {
+    height: 70px;
+    padding: 0 22px;
+  }
+  .topbar-right {
+    gap: 13px;
+  }
+  .edition,
+  .private-label {
+    display: none;
+  }
+  .brand {
+    font-size: 20px;
+  }
+  .brand-mark {
+    width: 31px;
+    height: 35px;
+    font-size: 25px;
+  }
+  .auth-layout {
+    display: block;
+    padding: 20px;
+    min-height: calc(100vh - 70px);
+  }
+  .auth-story {
+    min-height: auto;
+    padding: 24px 26px;
+  }
+  .auth-story h1 {
+    font-size: 30px;
+    line-height: 1.5;
+    margin-top: 14px;
+    letter-spacing: 2px;
+  }
+  .auth-story h1 br {
+    display: none;
+  }
+  .story-intro {
+    margin-top: 9px;
+    font-size: 11px;
+  }
+  .story-intro br {
+    display: none;
+  }
+  .book-drawing,
+  .story-footer {
+    display: none;
+  }
+  .auth-form-panel {
+    padding: 33px 12px;
+  }
+  .auth-form-content h2 {
+    font-size: 24px;
+  }
+  .auth-footnote {
+    margin-top: 28px;
+  }
+  .workspace {
+    padding: 30px 20px 14px;
+  }
+  .workspace-heading {
+    align-items: flex-start;
+  }
+  .workspace-heading h1 {
+    font-size: 30px;
+  }
+  .workspace-heading .eyebrow {
+    font-size: 8px;
+    letter-spacing: 1px;
+  }
+  .workspace-heading .primary-button {
+    gap: 6px;
+    padding: 9px 12px;
+    font-size: 12px;
+    margin-top: 29px;
+  }
+  .workspace-heading .muted {
+    font-size: 11px;
+  }
+  .library-toolbar {
+    padding-top: 22px;
+  }
+  .search-box {
+    max-width: 190px;
+  }
+  .book-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .book-cover {
+    height: 220px;
+    padding: 17px;
+  }
+  .cover-title {
+    font-size: 22px;
+  }
+  .cover-series {
+    font-size: 6px;
+    letter-spacing: 0.5px;
+  }
+  .book-info p {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .empty-library {
+    padding-top: 35px;
+  }
+  .empty-library h2 {
+    font-size: 24px;
+  }
+  .workspace-footer {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+  .username {
+    max-width: 85px;
+  }
+  dialog {
+    padding: 24px;
+  }
+  .auth-story .eyebrow {
+    font-size: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+

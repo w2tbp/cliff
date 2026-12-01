@@ -1,0 +1,454 @@
+/* 事件测量轨 */
+.claim-legend {
+  display: flex;
+  gap: 12px;
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  color: var(--slate);
+}
+.claim-legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.claim-dot {
+  width: 7px;
+  height: 7px;
+  display: inline-block;
+  background: var(--fact);
+}
+.claim-dot.fact {
+  background: var(--fact);
+}
+.claim-dot.inference {
+  background: var(--inference);
+}
+.claim-dot.evaluation {
+  background: var(--evaluation);
+}
+.event-rail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+.event-rail::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 12px;
+  bottom: 12px;
+  width: 1px;
+  background: var(--line);
+}
+.event-rail li {
+  display: grid;
+  grid-template-columns: 10px 24px minmax(0, 1fr);
+  gap: 8px;
+  padding: 9px 0;
+}
+.event-rail li + li {
+  border-top: 1px solid var(--line-soft);
+}
+.event-tick {
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  background: var(--paper-raised);
+  border: 1.5px solid var(--fact);
+  position: relative;
+  z-index: 1;
+}
+.event-tick.inference {
+  border-color: var(--inference);
+}
+.event-tick.evaluation {
+  border-color: var(--evaluation);
+}
+.event-tick.unsupported {
+  border-color: var(--calibration);
+  background: var(--calibration);
+}
+.event-index {
+  font-family: var(--font-condensed);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--slate);
+  padding-top: 1px;
+}
+.event-body {
+  min-width: 0;
+}
+.chapter-analysis .event-content {
+  display: block;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.event-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 3px;
+}
+.claim-tag {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  padding: 1px 4px;
+  border: 1px solid currentColor;
+  color: var(--fact);
+  line-height: 1.5;
+}
+.claim-tag.inference {
+  color: var(--inference);
+}
+.claim-tag.evaluation {
+  color: var(--evaluation);
+}
+.claim-tag.unsupported {
+  color: var(--calibration);
+}
+.text-button.evidence-link {
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  padding: 0 0 1px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  color: var(--calibration);
+}
+.text-button.evidence-link:hover {
+  color: var(--calibration-deep);
+}
+
+/* 人物索引 */
+.cast-table {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.cast-table li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.cast-initial {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--grid-strong);
+  background: var(--paper-sunken);
+  font-family: var(--font-serif);
+  font-size: 12px;
+  color: var(--moss);
+  margin-top: 1px;
+}
+.cast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.cast-body strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.cast-body span {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--slate);
+}
+
+/* 冲突 */
+.conflict-card {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--calibration);
+  background: #f2e9e2;
+  padding: 11px 13px;
+}
+.chapter-analysis .conflict-card p {
+  display: block;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.conflict-card .evidence-link {
+  margin-top: 6px;
+}
+
+/* 情绪刻度 */
+.emotion-scale {
+  border: 1px solid var(--line);
+  background: var(--paper-sunken);
+  padding: 11px 12px 10px;
+}
+.emotion-ends {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+.emotion-state {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  min-width: 0;
+}
+.emotion-state em {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  color: var(--slate);
+}
+.emotion-state.to {
+  margin-left: auto;
+  text-align: right;
+  align-items: flex-end;
+}
+.emotion-arrow {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--slate);
+  letter-spacing: 2px;
+}
+.emotion-bar {
+  height: 10px;
+  display: flex;
+  background: linear-gradient(
+    90deg,
+    #4a5d85,
+    #5f7f8a 45%,
+    #85602f 72%,
+    #9d4632
+  );
+  margin: 0 0 9px;
+}
+.emotion-bar i {
+  flex: 1;
+  border-right: 1px solid #f3f5ef;
+}
+.emotion-bar i:last-child {
+  border-right: 0;
+}
+.chapter-analysis .emotion-trigger {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.emotion-trigger span {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: 0.14em;
+  color: var(--calibration);
+  border: 1px solid #d8c2b5;
+  padding: 1px 4px;
+  background: #f6f2ea;
+}
+
+/* 钩子读数 */
+.hook-card {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  border: 1px solid var(--line);
+  background: var(--paper-sunken);
+}
+.hook-readout {
+  border-right: 1px solid var(--line);
+  padding: 9px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #eeeae2;
+}
+.hook-readout strong {
+  font-family: var(--font-condensed);
+  font-size: 28px;
+  line-height: 1;
+  color: var(--calibration);
+}
+.hook-readout span {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--slate);
+}
+.hook-readout p {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  color: var(--slate);
+  margin: 4px 0 0;
+}
+.hook-body {
+  padding: 9px 11px;
+  min-width: 0;
+}
+.hook-body .strength-meter {
+  margin-bottom: 6px;
+}
+.hook-body .strength-meter b {
+  display: none;
+}
+.chapter-analysis .hook-body p {
+  display: block;
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+/* 强度尺 */
+.strength-meter {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 15px;
+  color: var(--sage);
+  vertical-align: middle;
+}
+.strength-meter i {
+  width: 5px;
+  height: 5px;
+  background: var(--line);
+}
+.strength-meter i:nth-child(2) {
+  height: 7px;
+}
+.strength-meter i:nth-child(3) {
+  height: 9px;
+}
+.strength-meter i:nth-child(4) {
+  height: 11px;
+}
+.strength-meter i:nth-child(5) {
+  height: 13px;
+}
+.strength-meter i.on {
+  background: currentColor;
+}
+.strength-meter b {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ink);
+  margin-left: 4px;
+  line-height: 1;
+}
+.strength-meter.lv-1,
+.strength-meter.lv-2 {
+  color: #637b72;
+}
+.strength-meter.lv-3 {
+  color: var(--evaluation);
+}
+.strength-meter.lv-4 {
+  color: var(--rust);
+}
+.strength-meter.lv-5 {
+  color: var(--calibration);
+}
+
+/* 确认弹窗：校准核对单 */
+dialog.confirm-native {
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+dialog.confirm-native::backdrop {
+  background: #1f282366;
+  backdrop-filter: blur(3px);
+}
+.confirm-slip {
+  width: 100%;
+  background: var(--paper-raised);
+  border: 1px solid var(--grid-strong);
+  border-radius: 2px;
+  padding: 22px 24px 20px;
+  box-shadow: 0 24px 70px #1f282340;
+  position: relative;
+  animation: confirm-fade 0.16s ease-out;
+}
+.confirm-ruler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--grid-strong) 0 1px,
+    transparent 1px 11px
+  );
+  opacity: 0.55;
+}
+.confirm-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.18em;
+  color: var(--slate);
+  margin: 6px 0 10px;
+}
+.confirm-stamp {
+  margin-left: auto;
+  font-family: var(--font-sans);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--calibration);
+  border: 1px solid var(--calibration);
+  padding: 2px 6px;
+  transform: rotate(-2deg);
+}
+.confirm-slip h2 {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.5;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.confirm-message {
+  font-size: 13px;
+  line-height: 1.8;
+  color: #45534c;
+  margin: 0;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+.confirm-actions .primary-button {
+  min-width: 104px;
+}
+

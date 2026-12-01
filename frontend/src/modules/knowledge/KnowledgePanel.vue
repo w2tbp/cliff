@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { NModal } from "naive-ui";
-import StrengthMeter from "../workspace/components/StrengthMeter.vue";
+import CharacterList from "./components/CharacterList.vue";
+import ForeshadowList from "./components/ForeshadowList.vue";
 import { askConfirm } from "../../confirm";
 import {
   request,
@@ -38,12 +39,6 @@ const foreshadowForm = ref({
   strength: 3,
 });
 const creatingForeshadow = ref(false);
-
-const statusLabel: Record<Foreshadow["status"], string> = {
-  suspected: "疑似",
-  confirmed: "已确认",
-  rejected: "已否定",
-};
 
 function report(cause: unknown) {
   error.value = cause instanceof Error ? cause.message : "操作失败，请重试";
@@ -105,6 +100,10 @@ function toggleExpanded(id: string) {
   if (next.has(id)) next.delete(id);
   else next.add(id);
   expanded.value = next;
+}
+
+function setMergeTarget(id: string, value: string) {
+  mergeTarget.value[id] = value;
 }
 
 function startCreateCard() {
@@ -374,80 +373,19 @@ function visibleForeshadows(): Foreshadow[] {
       <p v-if="!loading && cards.length === 0" class="muted">
         暂无人物档案；完成章节分析后自动聚合。
       </p>
-      <ul class="knowledge-list">
-        <li v-for="card in cards" :key="card.id" class="knowledge-card">
-          <div class="knowledge-card-head">
-            <strong>{{ card.name }}</strong>
-            <span v-if="card.userConfirmed" class="badge vermilion">已确认</span>
-            <span v-else class="badge">待确认</span>
-            <span v-if="card.stale" class="badge warn">待更新</span>
-            <span class="muted">出场 {{ card.appearances.length }} 章</span>
-          </div>
-          <p v-if="card.aliases.length" class="muted">
-            别名：{{ card.aliases.join("、") }}
-          </p>
-          <p v-if="card.identity">{{ card.identity }}</p>
-          <p v-if="card.firstAppearance" class="muted">
-            首次：{{ card.firstAppearance.title }} · 最近：{{
-              card.lastAppearance?.title
-            }}
-          </p>
-          <div class="knowledge-actions">
-            <button
-              class="text-button"
-              @click="toggleExpanded(card.id)"
-            >
-              {{ expanded.has(card.id) ? "收起出场" : "出场记录" }}
-            </button>
-            <button
-              v-if="!card.userConfirmed"
-              class="text-button"
-              :disabled="busy"
-              @click="confirmCard(card)"
-            >
-              确认
-            </button>
-            <button class="text-button" :disabled="busy" @click="startEditCard(card)">
-              编辑
-            </button>
-            <select v-model="mergeTarget[card.id]" :disabled="busy">
-              <option value="">合并到…</option>
-              <option
-                v-for="other in cards.filter((item) => item.id !== card.id)"
-                :key="other.id"
-                :value="other.id"
-              >
-                {{ other.name }}
-              </option>
-            </select>
-            <button
-              class="text-button"
-              :disabled="busy || !mergeTarget[card.id]"
-              @click="mergeCard(card)"
-            >
-              合并
-            </button>
-            <button class="text-button danger" :disabled="busy" @click="deleteCard(card)">
-              删除
-            </button>
-          </div>
-          <ul v-if="expanded.has(card.id)" class="claim-list">
-            <li v-for="(appearance, index) in card.appearances" :key="index">
-              <span class="badge">{{ appearance.title }}</span>
-              <span v-if="appearance.stale" class="badge warn">待更新</span>
-              <span>{{ appearance.note }}</span>
-              <button
-                v-if="appearance.evidence"
-                class="text-button evidence-link"
-                @click="locate(appearance.chapterId, appearance.evidence)"
-              >
-                原文
-              </button>
-              <span v-else-if="appearance.unsupported" class="badge warn">无证据</span>
-            </li>
-          </ul>
-        </li>
-      </ul>
+      <CharacterList
+        :cards="cards"
+        :busy="busy"
+        :expanded="expanded"
+        :merge-target="mergeTarget"
+        @toggle-expanded="toggleExpanded"
+        @confirm="confirmCard"
+        @edit="startEditCard"
+        @merge="mergeCard"
+        @remove="deleteCard"
+        @locate="locate"
+        @set-merge-target="setMergeTarget"
+      />
     </section>
 
     <section v-else class="knowledge-body">
@@ -515,66 +453,14 @@ function visibleForeshadows(): Foreshadow[] {
       <p v-if="!loading && visibleForeshadows().length === 0" class="muted">
         暂无伏笔；章节分析的章末钩子会生成疑似项。
       </p>
-      <ul class="knowledge-list">
-        <li v-for="item in visibleForeshadows()" :key="item.id" class="knowledge-card">
-          <div class="knowledge-card-head">
-            <span
-              class="badge"
-              :class="{ vermilion: item.status === 'confirmed', warn: item.status === 'suspected' }"
-              >{{ statusLabel[item.status] }}</span
-            >
-            <span class="badge">{{ item.origin === "model" ? "模型" : "人工" }}</span>
-            <span v-if="item.stale" class="badge warn">待更新</span>
-            <span v-if="item.unsupported" class="badge warn">无证据</span>
-            <StrengthMeter :value="item.strength" />
-          </div>
-          <p>{{ item.content }}</p>
-          <p class="muted">
-            <template v-if="item.chapterId">{{ item.chapterTitle }}</template>
-            <template v-else>未指定章节</template>
-            <template v-if="item.quote"> · 「{{ item.quote }}」</template>
-          </p>
-          <div class="knowledge-actions">
-            <button
-              v-if="item.evidence"
-              class="text-button evidence-link"
-              @click="locate(item.chapterId, item.evidence)"
-            >
-              原文
-            </button>
-            <button
-              v-if="item.status !== 'confirmed'"
-              class="text-button"
-              :disabled="busy"
-              @click="decide(item, 'confirmed')"
-            >
-              确认
-            </button>
-            <button
-              v-if="item.status !== 'rejected'"
-              class="text-button"
-              :disabled="busy"
-              @click="decide(item, 'rejected')"
-            >
-              否定
-            </button>
-            <button
-              class="text-button"
-              :disabled="busy"
-              @click="startEditForeshadow(item)"
-            >
-              编辑
-            </button>
-            <button
-              class="text-button danger"
-              :disabled="busy"
-              @click="deleteForeshadow(item)"
-            >
-              删除
-            </button>
-          </div>
-        </li>
-      </ul>
+      <ForeshadowList
+        :items="visibleForeshadows()"
+        :busy="busy"
+        @locate="locate"
+        @decide="decide"
+        @edit="startEditForeshadow"
+        @remove="deleteForeshadow"
+      />
     </section>
     </div>
   </NModal>

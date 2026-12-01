@@ -1,0 +1,72 @@
+/* 知识库与报告对齐尺规语言 */
+.knowledge-card-head strong {
+  font-size: 14px;
+}
+.knowledge-dialog,
+.report-dialog {
+  border-radius: 2px;
+  border-color: var(--grid-strong);
+}
+.report-body h3,
+.knowledge-body h3 {
+  letter-spacing: 0.02em;
+}
+.report-table th {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--slate);
+}
+
+@keyframes sheet-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes confirm-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 1200px) {
+  .reader-columns.with-analysis {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .reader-columns,
+  .reader-columns.with-analysis {
+    grid-template-columns: 1fr;
+  }
+  .chapter-list {
+    max-height: 300px;
+  }
+}
+@media (max-width: 720px) {
+  .readout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .confirm-slip {
+    padding: 20px 18px 18px;
+  }
+  .confirm-actions {
+    flex-direction: column-reverse;
+  }
+  .confirm-actions button {
+    width: 100%;
+  }
+  .event-rail li {
+    grid-template-columns: 10px 20px minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+

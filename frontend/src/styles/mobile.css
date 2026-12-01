@@ -1,0 +1,242 @@
+/* 移动端适配：≤720px 手机，≤480px 窄屏 */
+
+@media (max-width: 720px) {
+  .topbar {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+  .topbar .text-button {
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+  .workspace {
+    padding: 26px max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+  }
+  .workspace-heading {
+    flex-wrap: wrap;
+  }
+  .workspace-heading h1 {
+    font-size: 27px;
+    overflow-wrap: anywhere;
+  }
+  .workspace-heading > .text-button {
+    padding: 8px 4px;
+  }
+  .library-toolbar {
+    flex-wrap: wrap;
+  }
+
+  /* 阅读工具改为两列按钮，避免多按钮换行凌乱 */
+  .reader-toolbar .search-box {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .reader-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .reader-tools .secondary-button,
+  .reader-tools .text-button {
+    width: 100%;
+    min-height: 40px;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .reader-tools .text-button {
+    grid-column: 1 / -1;
+  }
+
+  /* 章节列表触控尺寸 */
+  .chapter-list li {
+    padding: 10px 8px 10px 12px;
+  }
+  .chapter-actions {
+    max-width: 132px;
+  }
+  .chapter-actions .text-button {
+    font-size: 13px;
+    padding: 8px 5px;
+  }
+
+  /* 阅读区随页面滚动，避免手机上嵌套滚动 */
+  .reader {
+    max-height: none;
+    padding: 18px 14px;
+  }
+  .reader-content {
+    overflow-y: visible;
+    padding: 16px 14px;
+    font-size: 16px;
+    line-height: 1.95;
+  }
+
+  /* 弹窗贴近屏幕、自身可滚动 */
+  .modal-panel {
+    max-width: calc(100vw - 16px);
+    padding: 20px 16px;
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+  }
+  .knowledge-dialog,
+  .edit-dialog,
+  .report-dialog {
+    width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+  .storyboard-dialog {
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+  .storyboard-dialog.board-fullscreen {
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    padding: 12px;
+  }
+  .dialog-heading .close-button {
+    padding: 10px;
+  }
+  .modal-panel h2 {
+    font-size: 22px;
+  }
+  .dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+    gap: 10px;
+  }
+  .dialog-actions > * {
+    width: 100%;
+  }
+  .price-row {
+    flex-direction: column;
+  }
+  .knowledge-actions .text-button {
+    padding: 6px 2px;
+  }
+  .knowledge-actions select {
+    max-width: none;
+    flex: 1 1 130px;
+  }
+
+  /* 报告：正文由弹窗滚动，表格横向滚动 */
+  .report-body {
+    max-height: none;
+  }
+  .report-table {
+    min-width: 560px;
+  }
+  .report-table th,
+  .report-table td {
+    white-space: nowrap;
+  }
+  .report-table td:nth-child(2) {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+    gap: 10px;
+  }
+  .topbar-right {
+    gap: 8px;
+  }
+  .username {
+    display: none;
+  }
+  .topbar .text-button {
+    font-size: 12.5px;
+    padding: 8px 3px;
+  }
+  .brand {
+    font-size: 18px;
+    letter-spacing: 2px;
+    gap: 9px;
+  }
+  .brand-mark {
+    width: 29px;
+    height: 33px;
+    font-size: 22px;
+  }
+  .workspace {
+    padding-top: 22px;
+  }
+  .workspace-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .workspace-heading > .n-button {
+    width: 100%;
+  }
+  .workspace-heading > .text-button {
+    align-self: flex-start;
+  }
+  .workspace-heading h1 {
+    font-size: 25px;
+    gap: 10px;
+  }
+  .book-count {
+    min-width: 23px;
+    height: 23px;
+    font-size: 11px;
+  }
+  .library-toolbar .search-box {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .book-grid {
+    gap: 12px;
+  }
+  .book-cover {
+    height: 188px;
+    padding: 14px;
+  }
+  .cover-title {
+    font-size: 18px;
+    letter-spacing: 1px;
+    margin-top: 16px;
+  }
+  .cover-series {
+    font-size: 6px;
+    letter-spacing: 0.8px;
+  }
+  .cover-author {
+    font-size: 9px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .book-info {
+    padding: 10px 11px 13px;
+  }
+  .book-info h3 {
+    font-size: 13px;
+  }
+  .book-info p {
+    font-size: 9px;
+  }
+  .empty-library h2 {
+    font-size: 21px;
+  }
+}
+
+/* iOS Safari 聚焦字号小于 16px 的输入框会自动放大页面 */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea,
+  .n-input .n-input__input-el,
+  .n-input .n-input__textarea-el {
+    font-size: 16px !important;
+  }
+}

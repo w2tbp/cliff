@@ -41,7 +41,8 @@ Spring Boot (:8080)
 - `api/http.ts`：axios 实例、`/api/v1` 基址、CSRF 自动获取/刷新、响应信封解包、关键请求加密、blob 透传；`api/types.ts` 集中后端 DTO 类型。
 - `modules/`：按页面/领域拆分的视图（auth、library、workspace、knowledge、storyboard、report、ai），模块内 `*.api.ts` 封装请求。
 - `stores/`：Pinia 的 `auth`（会话/注册开关）与 `books`（书库列表）状态；路由守卫负责登录跳转。
-- `theme/naive.ts`：Naive UI 主题覆盖，仅用于表单、对话框、表格、标签、消息；整体视觉沿用 `style.css` 暖色纸张设计。
+- `theme/naive.ts`：Naive UI 主题覆盖，仅用于表单、对话框、表格、标签、消息；整体视觉沿用 `styles/` 暖色纸张设计（`style.css` 仅为按序 `@import` 的入口，分域文件顺序即级联优先级）。
+- `modules/` 内复杂面板按职责拆分子组件（`workspace/components/`、`storyboard/components/`、`knowledge/components/`）与组合式函数（如 `workspace/useAnalysisTask.ts`），视图保留编排逻辑。
 - `router/index.ts`：`/login`、`/`、`/books/:bookId`，history 模式；服务端对 `/login`、`/books/*` 回退 `index.html`。
 
 ## 核心数据流
