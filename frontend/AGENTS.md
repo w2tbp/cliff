@@ -6,6 +6,8 @@
 
 - Vue 3 `<script setup lang="ts">` + Vite + Vue Router（history 模式）+ Pinia + Axios + Naive UI。
 - Naive UI 只用于表单、对话框、表格、标签、消息提示等控件；必须经 `src/theme/naive.ts` 的 themeOverrides 统一主题，保留现有暖色/纸张风格，禁止直接使用默认外观。页面布局与整体视觉仍用 `style.css` 既有设计语言。
+- 组件按需显式 `import { NInput, NButton } from "naive-ui"`（无全局注册）；模板用到的每个 `N*` 组件都必须出现在 import 里，漏写会退化为无样式原生元素且不报错。
+- 查 Naive UI 组件 API/示例：官方已发布 LLM 格式文档，按需拉取 `https://www.naiveui.com/zh-CN/components/<组件>.md`（如 button.md，含 API 与示例源码）；索引 `https://www.naiveui.com/zh-CN/llms.txt`，全量合集 `https://www.naiveui.com/zh-CN/llms-full.txt`。安装版本（^2.45.3）细节以 `node_modules/naive-ui` 类型定义为准。
 - 目录分层：
   - `src/api/`：`http.ts`（axios 实例、CSRF、信封解包、加密、blob）、`types.ts`（后端 DTO 类型）、`index.ts` 统一导出；
   - `src/modules/{auth,library,workspace,knowledge,storyboard,report,ai}/`：视图 + 模块内 `*.api.ts` 请求封装；
