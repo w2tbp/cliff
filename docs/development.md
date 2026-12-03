@@ -12,12 +12,13 @@
 
 ```bash
 export GOPROXY=https://goproxy.cn,direct
-make web        # cd web && npm run build（产物输出 internal/webui/dist）
-make build      # go build -ldflags "-X main.version=$(git describe …)" -o cliff .
+make build      # 先 npm run build（vite outDir 直接写 internal/webui/dist），再 go build 内嵌产物
+make web        # 只构建前端（通常不必单独执行）
 ```
 
-- `make web` 后必须重新 `make build` 才能把新前端嵌进二进制。
-- 不构建前端也可直接 `go build ./...`（使用已提交/已生成的 `internal/webui/dist` 占位产物）。
+- `internal/webui/dist` 是构建产物（不入库）；vite 直接输出到该目录，Go 用 `//go:embed all:dist` 编译时嵌入，无手动拷贝步骤。
+- `//go:embed` 要求 dist 存在：**新克隆的环境先 `make web`（或直接 `make build`）**，之后裸 `go build` / `go test ./...` 才可编译 internal/webui。
+- 本机未安装 make 时等价流程：`cd web && npm run build` 然后回到根目录 `go build -ldflags "-X main.version=dev" -o cliff .`。
 - 测试：`go test ./...`；提交前验证门：`gofmt -l .` 无输出、`go vet ./...`、`go test ./...` 全绿。
 
 ## 本地运行与调试
