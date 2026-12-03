@@ -1,67 +1,77 @@
 # 数据库设计
 
-SQLite 单文件（`data-dir/cliff.db`），Spring JdbcTemplate 直接 SQL，无 ORM。迁移用 **Liquibase**：`src/main/resources/db/changelog.xml` + 编号 SQL 文件（001–006）。
+SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc.org/sqlite`），无 ORM。迁移为自写嵌入式方案：`internal/store/migrations/NNNN-*.sql` 按序应用，`PRAGMA user_version` 记录版本（见 [storage.md](subsystems/storage.md)）。
+
+> 状态：`0001`、`0002` 已实现（账号与会话）；其余为 Go 重写目标结构，随各域任务以新增迁移落地。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
 
 ## 迁移规则
 
-- 新增结构变更 = 新建 `00N-xxx.sql` + changelog.xml 追加 changeSet；**禁止修改已发布的迁移文件**。
-- 主键一律 `TEXT`（应用侧生成 UUID 字符串）；时间一律 `TEXT`（ISO-8601 Instant 字符串）。
-- 布尔用 `INTEGER` 0/1；金额/价格用 `REAL`（人民币元）。
-- 外键级联删除只用于"归属链"（account→book→source/chapters/…）；**chapter_id 在下游表故意不设外键**（见下）。
+- 新增结构变更 = 新建递增编号 SQL 文件；**禁止修改已发布的迁移文件**。
+- 主键一律 `TEXT`（应用侧 UUID）；时间一律 `TEXT`（UTC RFC3339）；布尔用 `INTEGER` 0/1；金额/价格用 `REAL`（人民币元）。
+- 外键级联删除只用于"归属链"（account→book→source/chapters/model_settings/task 行）；**chapter_id 在下游表故意不设外键**（见下）。
 
 ## 表清单
 
-### 账号与会话（001）
+### 0001 账号与会话（已实现）
 
 | 表 | 说明 |
 | --- | --- |
-| accounts | id、username（NOCASE 唯一）、password_hash（Argon2id）、created_at |
-| books | owner_id→accounts 级联；title、author（默认 ''） |
-| SPRING_SESSION / SPRING_SESSION_ATTRIBUTES | Spring Session JDBC 标准表，会话跨重启有效 |
+| accounts | id、username（NOCASE 唯一）、password_hash（Argon2id PHC）、created_at |
+| sessions | id、account_id→accounts 级联；csrf_token、created_at、expires_at（含过期索引） |
 
-### 原文与章节（002）
-
-| 表 | 说明 |
-| --- | --- |
-| sources | book_id 唯一；filename、encoding、byte_size、char_count（非空白字符数）、cleaned(0/1)、split_at（NULL=未切章） |
-| chapters | book_id 级联；position、title、start_offset/end_offset（指向 working.txt）、char_count、confidence（high/medium/low/manual）、abnormal（''/TOO_SHORT/TOO_LONG/ORDER 等） |
-
-### 模型与分析（003 + 004 增列）
+### 0002 匿名 CSRF 会话（已实现）
 
 | 表 | 说明 |
 | --- | --- |
-| model_settings | user_id 主键；base_url、model、input_price/output_price、key_cipher/key_nonce（AES-GCM） |
-| analysis_tasks | book_id、owner_id；status、model、prompt_version、budget（可空）、estimate、total/done/failed_chapters、input/output_tokens、cost、error |
-| chapter_analyses | task_id 级联；**book_id/chapter_id 无外键**；status、attempts、cached、cache_key、result_json、raw_response、content_sha（004 增列）、token/耗时 |
-| analysis_cache | cache_key 主键（sha(原文)+prompt 版本）→ result_json；删书时按 key 清理 |
+| sessions（重建） | 同 0001，但 `account_id` 允许 NULL：登录/注册前需匿名会话承载 CSRF；账号删除时匿名行保留、登录行级联删除 |
 
-### 校正与知识库（004）
+### 0003 书与原文
 
 | 表 | 说明 |
 | --- | --- |
-| chapter_analysis_edits | chapter_id 主键；result_json、base_content_sha/base_updated_at（乐观基线）、edited_at |
-| knowledge_characters | book_id+name 唯一；aliases（JSON 数组文本）、identity、user_confirmed、status（active/merged）、merged_into |
-| knowledge_foreshadows | **chapter_id 可空且无外键**；content、quote、strength(1–5)、status（confirmed/rejected/pending）、origin（user/ai）、base_content_sha |
+| books | id、owner_id→accounts 级联；title、author（默认 ''）、created_at |
+| sources | book_id 唯一→books 级联；filename、encoding、byte_size、char_count（非空白字符数）、content_sha、cleaned(0/1)、split_at（NULL=未切章）、imported_at |
+| chapters | book_id→books 级联；position、title、start_offset/end_offset（指向 working.txt）、char_count、content_sha、confidence（high/medium/low/manual）、abnormal（''/TOO_SHORT/TOO_LONG/ORDER） |
 
-### 报告（005）
-
-| 表 | 说明 |
-| --- | --- |
-| report_edits | book_id 主键；result_json（整份报告覆盖式编辑）、edited_at |
-
-### 故事板（006）
+### 0004 模型与分析
 
 | 表 | 说明 |
 | --- | --- |
-| storyboard_tasks | book_id/owner_id 级联；status、model、prompt_version、estimate、budget（可空）、total/done_calls、input/output_tokens、cost、source_sha、result_json（lanes 泳道 + scenes[].lane）、raw_response（各次调用原文数组）、error |
-| storyboard_edits | book_id 主键（每书一条覆盖式校正）；base_task_id（校正所基于的任务）、result_json、edited_at |
+| model_settings | user_id 主键；base_url、model、input_price/output_price、key_cipher/key_nonce（AES-GCM）、updated_at |
+| analysis_tasks | id、book_id、owner_id；status、model、prompt_version、budget（可空）、estimate、total/done/failed_chapters、input/output_tokens、cost、error、created_at/updated_at |
+| chapter_analyses | task_id→analysis_tasks 级联；**book_id/chapter_id 无外键**；status、attempts、cached、cache_key、result_json（scene-v1：场景切分 + 各场景拆解）、raw_response、history_json（历次重跑/修复的 feedback + 结果 + raw 留档）、content_sha、token/耗时、updated_at |
+| analysis_cache | cache_key 主键（sha(批次正文+接续提示位)+prompt 版本）→ result_json；删书/替换导入按 key 清理 |
+
+- 反馈重跑不走 `analysis_cache`；结果覆盖 `chapter_analyses` 当前值，上一版追加进 `history_json`。
+
+### 0005 场景与场景校正
+
+| 表 | 说明 |
+| --- | --- |
+| scenes | id、book_id→books 级联；ordinal（全书顺序）、title、type（normal/flashback/dream/letter/retelling/embedded）、segments_json（各章内起止偏移与章 id，**无外键**）、analysis_json（AI 拆解原样）、source_sha、created_at |
+| scene_edits | scene_id 主键（场景重建后自然失效）；overrides_json（文本字段覆盖）、base_source_sha、edited_at |
+
+- 跨章场景在 `scenes` 中表现为一条记录、多个 segments；合并由服务端在分析落库时确定性完成。
+- 章节被删除后 scenes 保留（segments 指向已不存在的 chapter_id），界面按"未关联章节"展示。
+- 分组不是分析层数据，存于 `storyboard_edits`（0006）。
+
+### 0006 故事板
+
+| 表 | 说明 |
+| --- | --- |
+| storyboard_tasks | book_id/owner_id 级联；status、model、prompt_version、estimate、budget（可空）、input/output_tokens、cost、source_sha、result_json（lanes 泳道 + scenes[].lane）、raw_response、error、created_at/updated_at |
+| storyboard_edits | book_id 主键（覆盖式）；base_task_id（校正所基于的任务）、result_json（lanes、场景归属 assignments、分组 groups）、edited_at |
 
 ## 关键语义（改代码前必读）
 
-- **chapter_id 无外键是刻意设计**：章节可被删除/重切，下游分析与知识库条目保留，按"未关联章节"展示（显示层判断 chapterId 与 chapterTitle 同时存在）。不要"修复"成外键级联。
-- **清洗 apply**：`DELETE chapters WHERE book_id` + `sources.split_at=NULL`；分析/知识库行不受影响（成为未关联条目）。
-- **有效结果** = chapter_analysis_edits.result_json 优先，否则 chapter_analyses.result_json；知识库与报告只读有效结果。
-- **失效传播**：章节原文变化 → content_sha 变化 → cache_key 失配 → 重新分析；编辑基线（base_content_sha）失配时提示冲突。
-- **故事板过期**：storyboard_tasks.source_sha 是"章节 id + 有效拆解结果"的拼接签名；章节或拆解变化即失配 → 看板标记过期，不自动重算。
-- **故事板校正**：storyboard_edits 存整份结果（含 lanes 与 scenes[].lane）并以 base_task_id 绑定生成任务；重新生成后旧校正不再套用（提示失效），删除该行即恢复自动标注。
-- 删书：BookService 级联删行 + 按 cache_key 清 analysis_cache + 删 texts 目录。
+- **chapter_id 无外键是刻意设计**：章节可被删除/重切，下游分析/场景保留，按"未关联章节"展示。不要"修复"成外键级联。
+- **清洗 apply**：`DELETE chapters WHERE book_id` + `sources.split_at=NULL`；分析/场景行不受影响（成为未关联条目）。
+- **有效结果的分层**：场景校正（scene_edits）优先于 AI 拆解；故事板校正（storyboard_edits）优先于生成层；用户确认前不覆盖 AI 原始数据。
+- **失效传播**：章节正文 sha 变化 → cache_key 失配 → 重新分析；场景 source_sha 变化 → scene_edits 与故事板校正失效提示。
+- **prompt 版本**：cache_key 与任务表都记录版本；改 prompt 契约必须升版本（见 [LESSONS.md](../LESSONS.md)）。
+- **场景分组仅故事板**：`groups` 存于故事板校正层，只允许连续场景；不改分析数据，重新生成后失效。
+- **故事板过期**：`storyboard_tasks.source_sha` 是"场景 id + 生效拆解"的拼接签名；场景或拆解变化即失配 → 看板标记过期，不自动重算。
+- **跨章合并**：仅当章末场景段「悬空」与下章首段「承上」严格互补时合并；悬空无承接保留为单场景并提示。
+- **反馈重跑**：绕缓存、一次性、留档（history_json）、计入花费；成功后旧校正失效。
+- **删书**：级联删行 + 按 cache_key 清 analysis_cache + 删 texts 目录。
+- 不设知识库/报告表（2026-12-03 砍出本期）。

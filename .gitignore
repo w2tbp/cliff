@@ -1,4 +1,8 @@
 /target/
+/cliff
+/cliff.exe
+/docs/PRD.md
+/docs/prd/
 /frontend/node_modules/
 /frontend/dist/
 /frontend/*.tsbuildinfo

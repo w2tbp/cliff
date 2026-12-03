@@ -1,88 +1,93 @@
-# API 约定
+# API 约定与端点清单
+
+> 本清单是 Go 重写的目标契约，随各域任务落地；状态以 [subsystems 索引](subsystems/README.md) 为准。2026-12-03 范围收缩：不含知识库、报告、导出、搜索、模型切章建议。
 
 ## 通用规则
 
-- 前缀 `/api/v1`；JSON 请求/响应 UTF-8；资源 id 为 UUID 字符串。
-- 响应信封：成功 `{code:200,message:"success",data:…,errorCode:null,timestamp}`；失败 `{code:<HTTP 状态>,message:"中文提示",data:null,errorCode:"MACHINE_CODE",timestamp}`（ApiResponseAdvice / ApiExceptionHandler）。
-  - 导出接口返回文件流，不套信封。
-  - 参数校验失败 → 400 `INVALID_INPUT`；未捕获异常 → 500 `INTERNAL_ERROR`（日志只记异常类名，不记用户数据）。
-- 鉴权：Spring Session HttpOnly Cookie。非 GET 请求必须带 `X-CSRF-TOKEN`（先 `GET /api/v1/auth/csrf` 获取，前端自动维护）。
-- 归属：所有 `/api/v1/books/{bookId}/…` 先校验归属——他人 403 `FORBIDDEN`，不存在 404。
-- 业务异常用 `ApiException(HttpStatus, errorCode, message)` 抛出；errorCode 用大写下划线机器码，message 用中文。
-- 分页暂无；列表全量返回（书籍/章节规模有限）。搜索 `GET …/search?q=` 返回 total + hits（前 50）。
+- 前缀 `/api/v1`；JSON UTF-8；资源 id 为 UUID 字符串。
+- 响应信封：成功 `{code:200, message:"success", data:…, errorCode:null, timestamp}`；失败 `{code:<HTTP 状态>, message:"中文提示", data:null, errorCode:"MACHINE_CODE", timestamp}`（`internal/httpx`）。
+  - 参数校验失败 → 400（`INVALID_INPUT` 或域内具体机器码）；未知异常 → 500 `INTERNAL_ERROR`（日志只记异常类型，不记用户数据）。
+- 鉴权：HttpOnly Cookie `CLIFF_SESSION`（12h）。非 GET 必须带 `X-CSRF-TOKEN`（先 `GET /api/v1/auth/csrf`）。
+- 归属：所有 `/api/v1/books/{bookId}/…` 先校验归属——他人 403 `FORBIDDEN`，不存在 404 `NOT_FOUND`。
+- 未登录 401 `UNAUTHENTICATED`「请先登录」；CSRF 失效 403 `CSRF_INVALID`「安全令牌已过期，请刷新后重试」。
+- 列表全量返回（单用户规模有限，不分页）。
 
 ## 关键请求加密（默认开启）
 
-服务启动时生成临时 X25519 密钥对；`CLIFF_TRANSPORT_ENCRYPTION=false`（或 `cliff.transport-encryption=false`）可关闭，仅建议本地调试使用。
+服务启动生成进程级临时 X25519 密钥对；`CLIFF_TRANSPORT_ENCRYPTION=false` 可关闭（仅本地调试）。
 
 - `GET /api/v1/crypto/params`（免鉴权）→ `{enabled, algorithm, publicKey}`；`algorithm` 为 `X25519-HKDF-SHA256-AES-256-GCM`，`publicKey` 为 base64 原始 32 字节；关闭时 `algorithm`/`publicKey` 为 null。
-- 受保护请求：`POST /api/v1/auth/login`、`POST /api/v1/auth/register`、`PUT /api/v1/ai/settings`。启用后请求体必须是信封 `{"v":2,"epk":"<base64>","iv":"<base64>","ct":"<base64>"}`：浏览器生成临时 X25519 密钥对，与服务端公钥 ECDH，HKDF-SHA256（32 字节零盐、info `cliff-transport-v2`）派生 32 字节密钥，AES-256-GCM 加密，AAD 为 `"<METHOD> <requestURI>"`（含 `/api/v1` 前缀）。
-- 失败语义：非信封或版本不符 → 400 `CRYPTO_REQUIRED`；解密/AAD 校验失败或公钥非法 → 400 `CRYPTO_INVALID`；加密体超过 64KB → 413 `PAYLOAD_TOO_LARGE`。
-- 前端在每次受保护请求前现取 params，服务重启更换临时密钥无需用户操作。该加密只覆盖上述请求体，页面、Cookie 与其余 API 仍依赖内网或 TLS 保护，不能防主动中间人。
+- 受保护请求：`POST /api/v1/auth/login`、`POST /api/v1/auth/register`、`PUT /api/v1/ai/settings`。启用后请求体必须是信封 `{"v":2,"epk":"<base64>","iv":"<base64>","ct":"<base64>"}`：浏览器临时密钥对与服务端公钥 ECDH → HKDF-SHA256（32 字节零盐、info `cliff-transport-v2`）→ AES-256-GCM，AAD 为 `"<METHOD> <requestURI>"`（含 `/api/v1` 前缀）。
+- 失败语义：非信封或版本不符 → 400 `CRYPTO_REQUIRED`；解密/AAD 失败 → 400 `CRYPTO_INVALID`；加密体超 64KB → 413 `PAYLOAD_TOO_LARGE`。
+- 前端每次受保护请求前现取 params；服务重启换钥对浏览器透明。该层不防主动中间人，不替代 TLS。
 
 ## 端点清单
 
 ### 认证 /api/v1/auth
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | /status | 注册开关与登录态 |
-| GET | /csrf | CSRF token（响应 data 为 `{token, headerName}`） |
-| POST | /register | 注册（首个账号后关闭，403；请求体须为 v2 加密信封） |
-| POST | /login | 登录（限流窗口 cliff.auth-attempts-per-window；请求体须为 v2 加密信封） |
-| GET | /me | 当前用户 |
+| GET | /status | `{registrationAllowed}` |
+| GET | /csrf | `{token, headerName}`（headerName=`X-CSRF-TOKEN`；无会话时创建匿名会话，供登录/注册取 CSRF） |
+| POST | /register | 注册（201；首账号后关闭 → 403 `REGISTRATION_CLOSED`；请求体须为 v2 加密信封） |
+| POST | /login | 登录（限流 10 次/窗口 → 429；请求体须为 v2 加密信封） |
+| GET | /me | 当前账号 |
 | POST | /logout | 退出（204） |
 
 ### 书籍 /api/v1/books
-GET（列表）、POST（创建）、GET /{id}、DELETE /{id}（彻底删除：行+文件+缓存）。
+GET（列表）、POST（创建）、GET /{id}、DELETE /{id}（彻底删除：行 + 文件 + 缓存）。
 
-### 原文 /api/v1/books/{bookId}
+### 原文与章节 /api/v1/books/{bookId}
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | /import | multipart：file、encoding（可选）、replace（默认 false）；支持 .txt/.md/.epub ≤20MiB |
-| GET | /source | 来源元数据 + 前 500 字预览；未导入 404 NO_SOURCE |
-| GET | /cleaning/preview | 规则 + 命中行 |
-| POST | /cleaning/apply | body {lines?}；**清空章节** |
+| POST | /import | multipart：file、encoding（可选）、replace（默认 false）；.txt/.md/.epub ≤20MiB |
+| GET | /source | 来源元数据 + 预览；未导入 404 `NO_SOURCE` |
+| GET | /cleaning/preview | 清洗规则 + 命中行 |
+| POST | /cleaning/apply | body `{lines?}`；**清空章节** |
 | POST | /split | 规则切章 |
-| POST | /split/suggest | 模型兜底建议（消耗 token） |
-| POST | /split/apply | body {boundaries} 应用建议 |
-
-### 章节 /api/v1/books/{bookId}
-GET /chapters、GET /chapters/{id}/content、PATCH /chapters/{id}（改题）、POST /chapters/merge {ids}、POST /chapters/{id}/split {offset}、DELETE /chapters/{id}、POST /chapters/reorder {ids}、GET /search?q=。
+| GET | /chapters | 章节列表 |
+| GET | /chapters/{id} | 章节正文（按偏移截取）与元数据；故事板跳转由前端按 quote 定位高亮 |
+| PATCH | /chapters/{id} | 改章节标题 |
+| POST | /chapters/merge | body `{ids}` |
+| POST | /chapters/{id}/split | body `{offset}` |
+| DELETE | /chapters/{id} | 删除章节（与相邻章边界合并，正文不丢失） |
+| POST | /chapters/reorder | body `{ids}` |
 
 ### 模型 /api/v1/ai
-GET /settings（Key 掩码）、PUT /settings（请求体须为 v2 加密信封）、DELETE /key、POST /test（连通性测试）。
+GET /settings（Key 掩码）、PUT /settings（请求体须为 v2 加密信封）、DELETE /key、POST /test（连通性测试，消耗少量 token）。
 
-### 分析 /api/v1/books/{bookId}/analysis
-GET（最近任务 + 章节行）、POST /estimate、POST /start {budget?}（0<budget≤10000）、POST /{taskId}/cancel、POST /{taskId}/retry、GET /chapters/{chapterId}、PUT /chapters/{chapterId}/edit {result}、DELETE /chapters/{chapterId}/edit（恢复 AI 结果）。
-
-### 知识库 /api/v1/books/{bookId}/knowledge
-人物：GET /characters、POST /characters、PATCH /characters/{id}、POST /characters/{id}/merge、DELETE /characters/{id}。
-伏笔：GET /foreshadows、POST /foreshadows、POST /foreshadows/{id}/decide（确认/否定）、PATCH /foreshadows/{id}、DELETE /foreshadows/{id}。
-
-### 报告与导出 /api/v1/books/{bookId}
-GET /report、PUT /report/edit、DELETE /report/edit；
-GET /export/report.md、GET /export/data.json，query `quotes`/`excerpts`（默认 false）；返回附件文件流（RFC 5987 UTF-8 文件名），不套信封。
+### 分析（场景化）/api/v1/books/{bookId}/analysis
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | / | 最近任务 + 逐章状态 + 就绪/过期信息 |
+| POST | /estimate | 预估调用数/token/费用（含 >12000 字分批） |
+| POST | /start | body `{budget?}`（0<budget≤10000）；逐章融合调用 |
+| POST | /{taskId}/cancel | 取消运行中任务 |
+| POST | /{taskId}/retry | 重试失败章节/任务 |
+| POST | /chapters/{chapterId}/rerun | body `{feedback?}`；带反馈重跑该章（一次性、绕缓存、留档） |
+| GET | /scenes | 全书场景单元（含跨章 segments、生效拆解、未关联标记） |
+| GET | /scenes/{sceneId} | 场景详情（拆解 + 证据 quote） |
+| PUT | /scenes/{sceneId}/edit | 覆盖式文本校正 `{overrides}`（quote/边界/类型不可改；带 baseSourceSha） |
+| DELETE | /scenes/{sceneId}/edit | 恢复 AI 拆解 |
 
 ### 故事板 /api/v1/books/{bookId}/storyboard
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | / | 最近任务 + 看板（含过期标记）+ 就绪状态与阻塞原因 |
-| POST | /estimate | 预估调用次数/token/费用（需已有章节拆解） |
-| POST | /start | body {budget?}（0<budget≤10000）；未拆完或有失效拆解 400 |
-| POST | /{taskId}/cancel | 取消运行中的任务 |
-| PUT | /edit | body {lanes:[{id,name}], scenes:[{index,lane}]}；整体保存剧情线与场景归属，lanes 1–8 条、名称唯一 ≤12 字，scenes 必须覆盖全部场景 |
-| DELETE | /edit | 恢复自动剧情线标注 |
+| POST | /estimate | 预估（需已有生效场景；含分批） |
+| POST | /start | body `{budget?, feedback?}`；全书泳道标注；无有效场景 → 409 `ANALYSIS_REQUIRED` |
+| POST | /{taskId}/cancel | 取消运行中任务 |
+| POST | /{taskId}/retry | 重试失败任务（可带 feedback） |
+| PUT | /edit | body `{lanes:[{id,name}], assignments:[{sceneId,lane}], groups:[{id,name,sceneIds}]}`；lanes 1–8、名称唯一 ≤12 字、场景全覆盖、group 只允许连续场景 |
+| DELETE | /edit | 恢复自动标注（清除分组/泳道/归属校正） |
 
 ### 其他
-GET /api/v1/health → {"status":"UP"}（免鉴权）。
-GET /api/v1/crypto/params → 传输加密公钥（免鉴权，见上）。
-
-### 页面路由（非 API，SPA 回退）
-`/login`、`/books/{bookId}` 由 SpaController 返回 `index.html`；其余未匹配路径由前端路由兜底。
+- `GET /api/v1/health` → `{"status":"UP"}`（免鉴权）。
+- `GET /api/v1/crypto/params`（免鉴权，见上）。
+- 页面路由（非 API，SPA 回退）：`/login`、`/books/{bookId}`、`/books/{bookId}/storyboard` 返回 `index.html`。
 
 ## 新增 API 检查清单
 
-1. Controller 只做：Principal → 归属校验 → 参数校验（Bean Validation）→ 调 Service；DTO 独立文件。
-2. 业务错误抛 ApiException；不要返回裸字符串错误；不要绕过响应信封（文件流除外）。
-3. 非 GET 自动纳入 CSRF；确认 SecurityConfig 放行规则不被破坏。
-4. 同步前端 `src/api/types.ts` 与模块 `*.api.ts`；集成测试覆盖越权（403/401）与非法输入（400）。
+1. handler 只做：账号注入 → 归属校验 → 参数校验 → 调 service；DTO 类型集中 `web/src/api/types.ts`。
+2. 业务错误用 `httpx.Error`（大写下划线机器码 + 中文提示）；不返回裸错误；不绕过信封。
+3. 非 GET 自动纳入 CSRF；不要破坏公开路径白名单（status/csrf/login/register/crypto/health）。
+4. 同步前端模块 `*.api.ts`；集成测试覆盖越权（401/403）与非法输入（400）。

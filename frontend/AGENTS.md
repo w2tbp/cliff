@@ -1,5 +1,7 @@
 # frontend/AGENTS.md — 前端开发规范
 
+> **遗留模块（迁移中，只读参考）**：2026-12-03 起前端随 Go 重写重建于根目录 `web/`。本目录为旧 Vue 前端，仅用于迁移参照：**不新增功能、不修不相关 bug**；新前端完成后将本规范迁移为 `web/AGENTS.md` 并删除本目录。
+
 先读根 [AGENTS.md](../AGENTS.md) 与 [docs/api.md](../docs/api.md)。
 
 ## 技术栈与目录

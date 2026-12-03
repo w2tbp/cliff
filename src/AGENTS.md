@@ -1,5 +1,7 @@
 # src/AGENTS.md — 后端开发规范
 
+> **遗留模块（迁移中，只读参考）**：2026-12-03 起项目改用 Go 全栈重写（见根 [AGENTS.md](../AGENTS.md)）。本目录为 Spring Boot 旧实现，仅用于功能对等迁移参照：**不新增功能、不修不相关 bug**，对等验收后整体删除。新后端代码在仓库根 `internal/`。
+
 先读根 [AGENTS.md](../AGENTS.md)、[docs/architecture.md](../docs/architecture.md)、[docs/database.md](../docs/database.md)；涉及模型调用再读 [docs/ai-workflow.md](../docs/ai-workflow.md)。
 
 ## 分层与包
