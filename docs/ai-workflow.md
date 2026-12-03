@@ -35,8 +35,8 @@ Service（任务/预算/缓存/重跑反馈）
 
 ## Prompt 规范
 
-- 系统 prompt 集中在场景分析包（`ScenePrompts`），版本号 `scene-v1`；故事板泳道标注独立版本（`storyboard-lane-v1`），任务表记录版本。
-- **改 prompt 必须升版本**：缓存键 = sha(批次正文 + 接续提示位) + prompt 版本，不升版本则旧缓存不失效。
+- 系统 prompt 集中在 `internal/analysis/prompts.go`，版本号 `scene-v1`；故事板泳道标注独立版本（`storyboard-lane-v1`），任务表记录版本。
+- **改 prompt 必须升版本**：缓存键 = sha(prompt 版本 + 接续期望 + 批次正文)，不升版本则旧缓存不失效。
 - 输出契约：只输出一个 JSON 对象；字段名固定；描述用中文；quote 必须原文逐字 ≤50 字；claimType 不得把推断标 fact；不得虚构原文不存在的人物/事件/地点。
 - 枚举变更（如 type、function 六选一）= 契约变更，必须升版本并同步校验器与前端类型。
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"cliff/internal/ai"
+	"cliff/internal/analysis"
 	"cliff/internal/appdir"
 	"cliff/internal/auth"
 	"cliff/internal/book"
@@ -43,6 +44,7 @@ func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger) 
 	if err != nil {
 		return nil, err
 	}
+	analysisService := analysis.New(db, bookService, manuscriptService, aiService)
 	s := &Server{
 		cfg:    cfg,
 		db:     db,
@@ -53,7 +55,7 @@ func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger) 
 		books:  bookService,
 		ai:     aiService,
 	}
-	s.routes(manuscriptService)
+	s.routes(manuscriptService, analysisService)
 	s.handler = authService.Wrap(s.mux)
 	return s, nil
 }
@@ -62,12 +64,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
 
-func (s *Server) routes(manuscriptService *manuscript.Service) {
+func (s *Server) routes(manuscriptService *manuscript.Service, analysisService *analysis.Service) {
 	s.mux.HandleFunc("GET /api/v1/health", s.health)
 	s.auth.RegisterRoutes(s.mux)
 	s.books.RegisterRoutes(s.mux)
 	manuscriptService.RegisterRoutes(s.mux)
 	s.ai.RegisterRoutes(s.mux)
+	analysisService.RegisterRoutes(s.mux)
 	s.mux.HandleFunc("GET /", s.spa)
 }
 

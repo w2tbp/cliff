@@ -69,8 +69,8 @@ GET /settings（配置项 + `hasKey`，不回显 Key）、PUT /settings（请求
 | POST | /{taskId}/retry | 重试失败章节/任务 |
 | POST | /chapters/{chapterId}/rerun | body `{feedback?}`；带反馈重跑该章（一次性、绕缓存、留档） |
 | GET | /scenes | 全书场景单元（含跨章 segments、生效拆解、未关联标记） |
-| GET | /scenes/{sceneId} | 场景详情（拆解 + 证据 quote） |
-| PUT | /scenes/{sceneId}/edit | 覆盖式文本校正 `{overrides}`（quote/边界/类型不可改；带 baseSourceSha） |
+| GET | /scenes/{sceneId} | 场景详情（拆解 + 证据 quote）；`edited/editStale` 表示校正生效或基线失效 |
+| PUT | /scenes/{sceneId}/edit | body `{baseSourceSha, overrides}`；overrides 可含 `title/summary/function/conflict/emotion/hook/events[{content}]/characters[{note}]`，quote/边界/type 不可改；基线不匹配 → 409 `EDIT_STALE` |
 | DELETE | /scenes/{sceneId}/edit | 恢复 AI 拆解 |
 
 ### 故事板 /api/v1/books/{bookId}/storyboard

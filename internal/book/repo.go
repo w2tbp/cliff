@@ -67,6 +67,9 @@ func (r *repository) insert(ctx context.Context, ownerID string, book Book) erro
 }
 
 func (r *repository) delete(ctx context.Context, bookID string) error {
+	if _, err := r.db.ExecContext(ctx, "DELETE FROM analysis_cache WHERE book_id = ?", bookID); err != nil {
+		return err
+	}
 	_, err := r.db.ExecContext(ctx, "DELETE FROM books WHERE id = ?", bookID)
 	return err
 }
