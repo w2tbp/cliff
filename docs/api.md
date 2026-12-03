@@ -57,7 +57,7 @@ GET（列表）、POST（创建）、GET /{id}、DELETE /{id}（彻底删除：�
 - 章节正文 → `{chapter, content}`；改名/合并/拆分/删除/调序返回最新章节列表（改名返回单个章节）。
 
 ### 模型 /api/v1/ai
-GET /settings（Key 掩码）、PUT /settings（请求体须为 v2 加密信封）、DELETE /key、POST /test（连通性测试，消耗少量 token）。
+GET /settings（配置项 + `hasKey`，不回显 Key）、PUT /settings（请求体须为 v2 加密信封；`apiKey` 缺省/空白保留旧 Key）、DELETE /key（清空 Key）、POST /test（连通性测试，消耗少量 token；无 Key 400 `NO_MODEL_KEY`）。
 
 ### 分析（场景化）/api/v1/books/{bookId}/analysis
 | 方法 | 路径 | 说明 |

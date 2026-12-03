@@ -29,7 +29,7 @@ Service（任务/预算/缓存/重跑反馈）
 
 ## BYOK 与密钥
 
-- Key 由用户在「模型设置」提供，AES-GCM 加密存库，主密钥在 private/model.key；接口只回显掩码。
+- Key 由用户在「模型设置」提供，AES-GCM 加密存库，主密钥在 private/model.key；接口只回显是否已配置（`hasKey`），不回显任何 Key 片段。
 - 开发联调真实 Key 来自用户环境变量 DS_CLIFF：只在进程环境内传递，不落盘、不入日志、不入 git（详见根 AGENTS.md 安全红线）。
 - 本地开发用 httptest 假模型端点模拟（测试源码），不连真实网络。
 

@@ -25,7 +25,7 @@
 | 认证与安全 | [auth.md](auth.md) | 已实现 |
 | 书籍与导入 | [manuscript.md](manuscript.md) | 实现中（书籍 CRUD 与导入已实现，清洗/切章待实现） |
 | 场景分析（AI 拆解） | [scene-analysis.md](scene-analysis.md) | 设计定稿，待实现 |
-| 模型调用（DeepSeek） | [ai.md](ai.md) | 设计定稿，待实现 |
+| 模型调用（DeepSeek） | [ai.md](ai.md) | 已实现 |
 | 故事板 | [storyboard.md](storyboard.md) | 设计定稿，待实现 |
 | 运维（部署/备份/日志） | [ops.md](ops.md) | 部分实现（serve/日志），备份待实现 |
 

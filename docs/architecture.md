@@ -92,7 +92,7 @@ data-dir/
 - 会话：服务端 `sessions` 表 + HttpOnly Cookie `CLIFF_SESSION`（SameSite=Strict，12h）；CSRF 经 `/api/v1/auth/csrf` 获取，非 GET 必带 `X-CSRF-TOKEN`。
 - 密码 Argon2id；首个账号后注册关闭（`CLIFF_REGISTRATION_OPEN` 可强制开放）；登录限流 10 次/窗口。
 - 归属校验：所有书籍接口先 `books.Get(ownerId, bookId)`（他人 403、不存在 404）。
-- BYOK Key：AES-256-GCM 加密存 model_settings，主密钥在 `private/model.key`；接口只回显掩码；日志永不出现。
+- BYOK Key：AES-256-GCM 加密存 model_settings，主密钥在 `private/model.key`；接口只回显 `hasKey`，日志永不出现。
 - SSRF：EndpointGuard 校验 baseUrl（禁内网/回环/非 http(s)，禁重定向）。
 - 传输：默认允许内网明文；公网必须前置 TLS 反代。关键请求体（登录/注册/模型设置）默认走 X25519 + HKDF + AES-256-GCM 应用层加密，只降低被动嗅探风险，不替代 TLS。
 - CSP：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`；`style-src` 放开内联仅因 Naive UI CSS-in-JS，不得进一步放宽。

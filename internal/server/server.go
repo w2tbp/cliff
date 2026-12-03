@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"cliff/internal/ai"
 	"cliff/internal/appdir"
 	"cliff/internal/auth"
 	"cliff/internal/book"
@@ -27,6 +28,7 @@ type Server struct {
 	assets  fs.FS
 	auth    *auth.Service
 	books   *book.Service
+	ai      *ai.Service
 	handler http.Handler
 }
 
@@ -37,6 +39,10 @@ func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger) 
 	}
 	bookService := book.New(db, dirs.Texts)
 	manuscriptService := manuscript.New(db, bookService, dirs.Texts)
+	aiService, err := ai.New(db, dirs.Private)
+	if err != nil {
+		return nil, err
+	}
 	s := &Server{
 		cfg:    cfg,
 		db:     db,
@@ -45,6 +51,7 @@ func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger) 
 		assets: webui.FS(),
 		auth:   authService,
 		books:  bookService,
+		ai:     aiService,
 	}
 	s.routes(manuscriptService)
 	s.handler = authService.Wrap(s.mux)
@@ -60,6 +67,7 @@ func (s *Server) routes(manuscriptService *manuscript.Service) {
 	s.auth.RegisterRoutes(s.mux)
 	s.books.RegisterRoutes(s.mux)
 	manuscriptService.RegisterRoutes(s.mux)
+	s.ai.RegisterRoutes(s.mux)
 	s.mux.HandleFunc("GET /", s.spa)
 }
 
