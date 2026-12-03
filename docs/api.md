@@ -78,11 +78,11 @@ GET /settings（配置项 + `hasKey`，不回显 Key）、PUT /settings（请求
 | --- | --- | --- |
 | GET | / | 最近任务 + 看板（含过期标记）+ 就绪状态与阻塞原因 |
 | POST | /estimate | 预估（需已有生效场景；含分批） |
-| POST | /start | body `{budget?, feedback?}`；全书泳道标注；无有效场景 → 409 `ANALYSIS_REQUIRED` |
+| POST | /start | body `{budget?, feedback?}`；全书泳道标注（每批 ≤800 场景且 ≤30000 字摘要）；无有效场景 → 409 `ANALYSIS_REQUIRED`；无 Key → 400 `NO_MODEL_KEY` |
 | POST | /{taskId}/cancel | 取消运行中任务 |
-| POST | /{taskId}/retry | 重试失败任务（可带 feedback） |
-| PUT | /edit | body `{lanes:[{id,name}], assignments:[{sceneId,lane}], groups:[{id,name,sceneIds}]}`；lanes 1–8、名称唯一 ≤12 字、场景全覆盖、group 只允许连续场景 |
-| DELETE | /edit | 恢复自动标注（清除分组/泳道/归属校正） |
+| POST | /{taskId}/retry | 重试 `FAILED` 任务，body `{feedback?}` 可省略 |
+| PUT | /edit | body `{lanes:[{id,name}], assignments:[{sceneId,lane}], groups:[{id,name,sceneIds}]}`；lanes 1–8、id/名称唯一 ≤12 字、场景全覆盖、group 只允许连续且互不重叠（名称 ≤20 字）；未生成 → 404 `NO_STORYBOARD`；返回完整看板 |
+| DELETE | /edit | 恢复自动标注（清除分组/泳道/归属校正）；返回完整看板 |
 
 ### 其他
 - `GET /api/v1/health` → `{"status":"UP"}`（免鉴权）。

@@ -18,6 +18,7 @@ import (
 	"cliff/internal/httpx"
 	"cliff/internal/manuscript"
 	"cliff/internal/store"
+	"cliff/internal/storyboard"
 	"cliff/internal/webui"
 )
 
@@ -45,6 +46,7 @@ func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger) 
 		return nil, err
 	}
 	analysisService := analysis.New(db, bookService, manuscriptService, aiService)
+	storyboardService := storyboard.New(db, bookService, analysisService, aiService)
 	s := &Server{
 		cfg:    cfg,
 		db:     db,
@@ -55,7 +57,7 @@ func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger) 
 		books:  bookService,
 		ai:     aiService,
 	}
-	s.routes(manuscriptService, analysisService)
+	s.routes(manuscriptService, analysisService, storyboardService)
 	s.handler = authService.Wrap(s.mux)
 	return s, nil
 }
@@ -64,13 +66,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
 
-func (s *Server) routes(manuscriptService *manuscript.Service, analysisService *analysis.Service) {
+func (s *Server) routes(manuscriptService *manuscript.Service, analysisService *analysis.Service,
+	storyboardService *storyboard.Service) {
 	s.mux.HandleFunc("GET /api/v1/health", s.health)
 	s.auth.RegisterRoutes(s.mux)
 	s.books.RegisterRoutes(s.mux)
 	manuscriptService.RegisterRoutes(s.mux)
 	s.ai.RegisterRoutes(s.mux)
 	analysisService.RegisterRoutes(s.mux)
+	storyboardService.RegisterRoutes(s.mux)
 	s.mux.HandleFunc("GET /", s.spa)
 }
 

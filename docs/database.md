@@ -2,7 +2,7 @@
 
 SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc.org/sqlite`），无 ORM。迁移为自写嵌入式方案：`internal/store/migrations/NNNN-*.sql` 按序应用，`PRAGMA user_version` 记录版本（见 [storage.md](subsystems/storage.md)）。
 
-> 状态：`0001`–`0005` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景）；`0006` 故事板随实现落地。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
+> 状态：`0001`–`0006` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景、故事板）。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
 
 ## 迁移规则
 
@@ -62,8 +62,8 @@ SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc
 
 | 表 | 说明 |
 | --- | --- |
-| storyboard_tasks | book_id/owner_id 级联；status、model、prompt_version、estimate、budget（可空）、input/output_tokens、cost、source_sha、result_json（lanes 泳道 + scenes[].lane）、raw_response、error、created_at/updated_at |
-| storyboard_edits | book_id 主键（覆盖式）；base_task_id（校正所基于的任务）、result_json（lanes、场景归属 assignments、分组 groups）、edited_at |
+| storyboard_tasks | book_id/owner_id 级联；status、model、prompt_version、estimate、budget（可空）、total_scenes/done_scenes、input/output_tokens、cost、source_sha、result_json（lanes 泳道 + scenes[].lane）、raw_response、error、created_at/updated_at |
+| storyboard_edits | book_id 主键（覆盖式）；base_task_id（校正所基于的任务）、result_json（lanes、场景归属 scenes[].lane、分组 groups）、edited_at |
 
 ## 关键语义（改代码前必读）
 
