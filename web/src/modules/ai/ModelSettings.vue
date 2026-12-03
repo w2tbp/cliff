@@ -10,6 +10,11 @@ const MODEL_OPTIONS = [
   { label: "deepseek-pro", value: "deepseek-pro" },
 ];
 
+const MODEL_PRICES: Record<string, { input: number; output: number }> = {
+  "deepseek-flash": { input: 2, output: 8 },
+  "deepseek-pro": { input: 9, output: 27 },
+};
+
 const show = ref(false);
 const busy = ref(false);
 const testing = ref(false);
@@ -26,6 +31,14 @@ const modelOptions = computed(() =>
     ? [...MODEL_OPTIONS, { label: model.value, value: model.value }]
     : MODEL_OPTIONS,
 );
+
+function onModelChange(value: string | null) {
+  const price = value ? MODEL_PRICES[value] : undefined;
+  if (price) {
+    inputPrice.value = price.input;
+    outputPrice.value = price.output;
+  }
+}
 
 async function open() {
   error.value = "";
@@ -145,6 +158,7 @@ defineExpose({ open });
             :options="modelOptions"
             :disabled="busy"
             style="width: 100%"
+            @update:value="onModelChange"
           />
         </label>
         <div class="price-row">
@@ -171,6 +185,9 @@ defineExpose({ open });
             />
           </label>
         </div>
+        <p class="muted">
+          切换模型会按官方标准价预填（高峰时段、输入按缓存未命中），可按实际计费口径调整。
+        </p>
         <label
           >API Key
           <span class="optional">{{
