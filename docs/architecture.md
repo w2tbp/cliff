@@ -38,13 +38,13 @@ cliff 二进制（internal/server 路由组装）
 | analysis | 场景化分析任务、边界校验、缓存、预算、重跑反馈、场景校正 | [scene-analysis.md](subsystems/scene-analysis.md) |
 | storyboard | 泳道标注、场景分组与卡片校正、看板数据 | [storyboard.md](subsystems/storyboard.md) |
 
-## 前端（web/，重建中）
+## 前端（web/）
 
-- `api/http.ts`：axios 实例、`/api/v1` 基址、CSRF 自动获取/刷新、信封解包、关键请求加密、blob 透传；`api/types.ts` 集中后端 DTO 类型。
-- `modules/{auth,library,workspace,storyboard,ai}/`：视图 + 模块内 `*.api.ts`；复杂面板拆子组件与组合式函数。
-- `stores/`：Pinia `auth` 与 `books`；`router/`：`/login`、`/`、`/books/:bookId`（工作台）、`/books/:bookId/storyboard`（故事板）。
+- `api/http.ts`：axios 实例、`/api/v1` 基址、CSRF 自动获取/刷新、信封解包、关键请求加密；`api/types.ts` 集中后端 DTO 类型。
+- `modules/{auth,library,workspace,analysis,storyboard,ai}/`：视图 + 模块内 `*.api.ts`；复杂面板拆子组件。
+- `stores/`：Pinia `auth` 与 `books`；`router/`：`/login`、`/`、`/books/:bookId`（工作区：阅读 / 场景分析 / 故事板三个标签页）。
 - `theme/naive.ts`：Naive UI 主题覆盖（仅表单/对话框/表格/标签/消息），整体视觉沿用暖色纸张设计语言；保留移动端适配。
-- 重建期约定沿用 [frontend/AGENTS.md](../frontend/AGENTS.md)，完成后迁移为 `web/AGENTS.md`。
+- 前端规范见 [web/AGENTS.md](../web/AGENTS.md)。
 
 ## 核心数据流
 

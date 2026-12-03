@@ -35,7 +35,7 @@ make build      # go build -ldflags "-X main.version=$(git describe …)" -o cli
 - **Key 传递**：`KEY=$(powershell.exe -NoProfile -Command "[Environment]::GetEnvironmentVariable('DS_CLIFF','User')" | tr -d '\r\n')` 再以环境变量传子进程；**不要** `powershell | python - <<EOF`（heredoc 占用 stdin，管道丢失）。
 - **EPUB**：目录页（首行 Table Of Contents/目录）、nav 项、封面短文档要跳过；XHTML 的 `<?xml?>` 声明要剥离；编码嗅探按 XML 声明/meta charset；spine href 有相对路径与百分号编码两种坑。
 - **Windows 文件锁**：SQLite 连接必须显式关闭；删数据目录前先停服（TaskStop 杀不掉独立进程）。
-- **浏览器验收（Qoder 自带浏览器）**：node_repl 驱动 `tab.ax` 设值/点击、`automation.snapshot` 取 uid 点击、`automation.evaluateScript` 断言、`tab.screenshot` 截图；二次确认是 Naive dialog，点页面内按钮；`wait_for` 的 text 须数组且按单节点匹配；Vue 受控输入用 native setter + dispatch input。
+- **浏览器验收（Qoder 自带浏览器）**：node_repl 驱动 `tab.ax` 设值/点击、`automation.snapshot` 取 uid 点击、`automation.evaluateScript` 断言、`tab.screenshot` 截图；二次确认是 Naive dialog，点页面内按钮；`wait_for` 的 text 须数组且按单节点匹配；Vue 受控输入用 native setter + dispatch input。**Browser 面板必须保持可见**：面板隐藏时渲染器暂停（`document.visibilityState=hidden`、rAF 不执行），截图与 Naive 弹窗开关过渡都会卡住。
 - **multipart 中文文件名**在 Windows curl 下会乱码（仅显示问题，扩展名判断正常）。
 - **推理模型 token**：reasoning_tokens 计入 max_tokens；输出预算 ≥16384，`finish_reason=length` 单独上报（见 [LESSONS.md](../LESSONS.md)）。
 

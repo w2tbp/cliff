@@ -21,4 +21,4 @@ run: build
 	./cliff serve
 
 clean:
-	rm -f cliff
+	rm -f cliff cliff.exe

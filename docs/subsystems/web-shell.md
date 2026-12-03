@@ -1,12 +1,12 @@
 # Web 外壳（路由 / 信封 / SPA）
 
-状态：已实现（骨架）。
+状态：已实现。
 
 ## 责任与源码真相
 
 - 负责：HTTP 路由组装与 SPA 回退（[internal/server/server.go](../../internal/server/server.go)）；响应信封与业务错误（[internal/httpx/](../../internal/httpx/)）；前端产物内嵌（[internal/webui/](../../internal/webui/)）；CSP 等安全响应头。
 - 不负责：鉴权逻辑（见 [auth.md](auth.md)）、各域业务。
-- 前端约定：新前端 `web/` 重建期间沿用 [frontend/AGENTS.md](../../frontend/AGENTS.md) 的既有约定（API 封装、Naive 主题、二次确认等），重建完成后将其迁移为 `web/AGENTS.md`。
+- 前端约定见 [web/AGENTS.md](../../web/AGENTS.md)（API 封装、Naive 主题、二次确认等）。
 
 ## 运行时路径
 

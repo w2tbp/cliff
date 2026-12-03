@@ -1,6 +1,6 @@
 # 认证与安全
 
-状态：已实现（Go 域包 `internal/auth`，集成测试 `internal/auth/auth_test.go`；旧实现参考 `src/main/java/com/cliff/auth/`）。
+状态：已实现（Go 域包 `internal/auth`，集成测试 `internal/auth/auth_test.go`）。
 
 ## 责任与源码真相
 

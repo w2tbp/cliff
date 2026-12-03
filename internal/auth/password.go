@@ -18,7 +18,7 @@ const (
 	argonSaltLen   = 16
 )
 
-// HashPassword 输出 Spring Security 兼容的 Argon2id PHC 字符串。
+// HashPassword 输出标准 Argon2id PHC 字符串。
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, argonSaltLen)
 	if _, err := rand.Read(salt); err != nil {
