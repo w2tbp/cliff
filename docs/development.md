@@ -12,13 +12,13 @@
 
 ```bash
 export GOPROXY=https://goproxy.cn,direct
-make build      # 先 npm run build（vite outDir 直接写 internal/webui/dist），再 go build 内嵌产物
-make web        # 只构建前端（通常不必单独执行）
+make build      # 本机开发二进制：先构建前端再内嵌
+make dist       # ubuntu 部署产物：交叉编译 linux/amd64 + linux/arm64 到 build/
 ```
 
-- `internal/webui/dist` 是构建产物（不入库）；vite 直接输出到该目录，Go 用 `//go:embed all:dist` 编译时嵌入，无手动拷贝步骤。
-- `//go:embed` 要求 dist 存在：**新克隆的环境先 `make web`（或直接 `make build`）**，之后裸 `go build` / `go test ./...` 才可编译 internal/webui。
-- 本机未安装 make 时等价流程：`cd web && npm run build` 然后回到根目录 `go build -ldflags "-X main.version=dev" -o cliff .`。
+- `internal/webui/dist` 与 `build/` 为构建产物，不入库。
+- 全新环境先 `make web`（或 `make build`）生成 dist，裸 `go build` / `go test ./...` 才能编译。
+- 未安装 make 时：先 `cd web && npm run build`，再 `go build -ldflags "-X main.version=dev" -o cliff .`；交叉编译用 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o build/cliff-linux-amd64 .`（arm64 同理）。
 - 测试：`go test ./...`；提交前验证门：`gofmt -l .` 无输出、`go vet ./...`、`go test ./...` 全绿。
 
 ## 本地运行与调试

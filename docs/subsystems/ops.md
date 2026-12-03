@@ -24,7 +24,7 @@
 
 - 恢复是破坏性操作：必须显式确认；服务运行中执行 → 拒绝并提示先停服。
 - 备份失败不清理旧备份；恢复失败不改动现有数据（先校验后落盘）。
-- 单二进制部署：systemd unit 指定 `ExecStart=/opt/cliff/cliff serve -data-dir /var/lib/cliff`；升级 = 替换二进制 + 重启（迁移自动）。
+- 单二进制部署：systemd unit 指定 `ExecStart=/opt/cliff/cliff serve -data-dir /var/lib/cliff`；升级 = 替换二进制 + 重启（迁移自动）。构建侧用 `make dist` 产出 `build/cliff-linux-amd64`（或 arm64）。
 - 默认监听 127.0.0.1:8080；公网必须前置 TLS 反代（明文仅限内网，2026-11-29 决策）。
 
 ## 验证
