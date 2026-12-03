@@ -33,6 +33,8 @@ SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc
 | sources | id 主键、book_id 唯一→books 级联；filename、encoding、byte_size、char_count（非空白字符数）、content_sha（working.txt 的 sha256）、cleaned(0/1)、split_at（NULL=未切章）、imported_at |
 | chapters | book_id→books 级联；position、title、start_offset/end_offset（UTF-8 字节偏移，指向 working.txt）、char_count、content_sha、confidence（high/medium/low/manual）、abnormal（''/TOO_SHORT/TOO_LONG/ORDER） |
 
+- 清洗 apply、删除章节与调序会重算 `sources.char_count/content_sha`；合并/拆分更新涉及章节的 `char_count/content_sha`。
+
 ### 0004 模型与分析
 
 | 表 | 说明 |

@@ -1,4 +1,4 @@
-// Package manuscript 实现原文导入、私有存储与来源元数据（清洗与切章由后续任务补全）。
+// Package manuscript 实现原文导入、私有存储、清洗、切章、章节操作与阅读。
 package manuscript
 
 import (
@@ -118,18 +118,15 @@ func (s *Service) Import(ctx context.Context, bookID, filename string, data []by
 }
 
 func (s *Service) Source(ctx context.Context, bookID string) (SourceView, error) {
-	source, found, err := s.repo.findByBook(ctx, bookID)
+	source, err := s.requireSource(ctx, bookID)
 	if err != nil {
 		return SourceView{}, err
 	}
-	if !found {
-		return SourceView{}, httpx.NotFound("NO_SOURCE", "这本书还没有导入原文")
-	}
-	working, err := s.texts.readWorking(bookID)
+	text, err := s.workingText(bookID)
 	if err != nil {
-		return SourceView{}, httpx.New(http.StatusInternalServerError, "TEXT_UNREADABLE", "原文文件读取失败")
+		return SourceView{}, err
 	}
-	return toView(source, preview(string(working))), nil
+	return toView(source, preview(text)), nil
 }
 
 func toView(source sourceRow, preview string) SourceView {

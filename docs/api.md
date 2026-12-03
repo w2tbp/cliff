@@ -48,9 +48,13 @@ GET（列表）、POST（创建）、GET /{id}、DELETE /{id}（彻底删除：�
 | GET | /chapters/{id} | 章节正文（按偏移截取）与元数据；故事板跳转由前端按 quote 定位高亮 |
 | PATCH | /chapters/{id} | 改章节标题 |
 | POST | /chapters/merge | body `{ids}` |
-| POST | /chapters/{id}/split | body `{offset}` |
-| DELETE | /chapters/{id} | 删除章节（与相邻章边界合并，正文不丢失） |
+| POST | /chapters/{id}/split | body `{offset}`：章内 Unicode 字符偏移（1..len-1） |
+| DELETE | /chapters/{id} | 删除章节（**同时删除对应正文**，后续偏移前移） |
 | POST | /chapters/reorder | body `{ids}` |
+
+- 清洗预览 → `{rules:[{id,description}], matches:[{line,offset,text,ruleId}]}`；apply → `{removed, source}`。`lines` 缺省表示全部命中行。
+- 切章 → `{count, chapters}`；章节对象字段 `id/title/position/startOffset/endOffset/charCount/contentSha/confidence/abnormal`；偏移为 working.txt 的 UTF-8 字节偏移。
+- 章节正文 → `{chapter, content}`；改名/合并/拆分/删除/调序返回最新章节列表（改名返回单个章节）。
 
 ### 模型 /api/v1/ai
 GET /settings（Key 掩码）、PUT /settings（请求体须为 v2 加密信封）、DELETE /key、POST /test（连通性测试，消耗少量 token）。
