@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -130,7 +129,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
-	if err := decodeJSON(r, &credentials); err != nil {
+	if err := httpx.DecodeJSON(r, &credentials); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
@@ -151,7 +150,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
-	if err := decodeJSON(r, &credentials); err != nil {
+	if err := httpx.DecodeJSON(r, &credentials); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
@@ -302,19 +301,6 @@ func (s *Service) decryptRequest(w http.ResponseWriter, r *http.Request) bool {
 	r.ContentLength = int64(len(plain))
 	r.Header.Set("Content-Length", strconv.Itoa(len(plain)))
 	return true
-}
-
-func decodeJSON(r *http.Request, target any) error {
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		var maxBytesError *http.MaxBytesError
-		if errors.As(err, &maxBytesError) {
-			return httpx.New(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "请求内容过大")
-		}
-		return httpx.BadRequest("INVALID_INPUT", "请求格式不正确")
-	}
-	return nil
 }
 
 func setSecurityHeaders(w http.ResponseWriter) {

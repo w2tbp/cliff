@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"cliff/internal/appdir"
 	"cliff/internal/config"
 	"cliff/internal/store"
 )
@@ -16,6 +17,10 @@ import (
 func newTestServer(t *testing.T) *Server {
 	t.Helper()
 	dir := t.TempDir()
+	dirs, err := appdir.Resolve(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	db, err := store.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -24,7 +29,7 @@ func newTestServer(t *testing.T) *Server {
 	cfg := config.FromEnv()
 	cfg.TransportEncryption = false
 	cfg.RegistrationOpen = true
-	s, err := New(cfg, db, log.New(httptest.NewRecorder(), "", 0))
+	s, err := New(cfg, dirs, db, log.New(httptest.NewRecorder(), "", 0))
 	if err != nil {
 		t.Fatal(err)
 	}

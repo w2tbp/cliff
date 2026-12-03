@@ -9,9 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"cliff/internal/appdir"
 	"cliff/internal/auth"
+	"cliff/internal/book"
 	"cliff/internal/config"
 	"cliff/internal/httpx"
+	"cliff/internal/manuscript"
 	"cliff/internal/store"
 	"cliff/internal/webui"
 )
@@ -23,14 +26,17 @@ type Server struct {
 	mux     *http.ServeMux
 	assets  fs.FS
 	auth    *auth.Service
+	books   *book.Service
 	handler http.Handler
 }
 
-func New(cfg config.Config, db *store.DB, logger *log.Logger) (*Server, error) {
+func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger) (*Server, error) {
 	authService, err := auth.New(cfg, db)
 	if err != nil {
 		return nil, err
 	}
+	bookService := book.New(db, dirs.Texts)
+	manuscriptService := manuscript.New(db, bookService, dirs.Texts)
 	s := &Server{
 		cfg:    cfg,
 		db:     db,
@@ -38,8 +44,9 @@ func New(cfg config.Config, db *store.DB, logger *log.Logger) (*Server, error) {
 		mux:    http.NewServeMux(),
 		assets: webui.FS(),
 		auth:   authService,
+		books:  bookService,
 	}
-	s.routes()
+	s.routes(manuscriptService)
 	s.handler = authService.Wrap(s.mux)
 	return s, nil
 }
@@ -48,9 +55,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
 
-func (s *Server) routes() {
+func (s *Server) routes(manuscriptService *manuscript.Service) {
 	s.mux.HandleFunc("GET /api/v1/health", s.health)
 	s.auth.RegisterRoutes(s.mux)
+	s.books.RegisterRoutes(s.mux)
+	manuscriptService.RegisterRoutes(s.mux)
 	s.mux.HandleFunc("GET /", s.spa)
 }
 

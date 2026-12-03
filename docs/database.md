@@ -2,7 +2,7 @@
 
 SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc.org/sqlite`），无 ORM。迁移为自写嵌入式方案：`internal/store/migrations/NNNN-*.sql` 按序应用，`PRAGMA user_version` 记录版本（见 [storage.md](subsystems/storage.md)）。
 
-> 状态：`0001`、`0002` 已实现（账号与会话）；其余为 Go 重写目标结构，随各域任务以新增迁移落地。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
+> 状态：`0001`–`0003` 已实现（账号/会话、书籍/来源/章节）；其余为 Go 重写目标结构，随各域任务以新增迁移落地。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
 
 ## 迁移规则
 
@@ -25,13 +25,13 @@ SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc
 | --- | --- |
 | sessions（重建） | 同 0001，但 `account_id` 允许 NULL：登录/注册前需匿名会话承载 CSRF；账号删除时匿名行保留、登录行级联删除 |
 
-### 0003 书与原文
+### 0003 书与原文（已实现）
 
 | 表 | 说明 |
 | --- | --- |
-| books | id、owner_id→accounts 级联；title、author（默认 ''）、created_at |
-| sources | book_id 唯一→books 级联；filename、encoding、byte_size、char_count（非空白字符数）、content_sha、cleaned(0/1)、split_at（NULL=未切章）、imported_at |
-| chapters | book_id→books 级联；position、title、start_offset/end_offset（指向 working.txt）、char_count、content_sha、confidence（high/medium/low/manual）、abnormal（''/TOO_SHORT/TOO_LONG/ORDER） |
+| books | id、owner_id→accounts 级联；title、author（默认 ''）、created_at（列表状态由 sources/chapters 派生：empty/imported/ready） |
+| sources | id 主键、book_id 唯一→books 级联；filename、encoding、byte_size、char_count（非空白字符数）、content_sha（working.txt 的 sha256）、cleaned(0/1)、split_at（NULL=未切章）、imported_at |
+| chapters | book_id→books 级联；position、title、start_offset/end_offset（UTF-8 字节偏移，指向 working.txt）、char_count、content_sha、confidence（high/medium/low/manual）、abnormal（''/TOO_SHORT/TOO_LONG/ORDER） |
 
 ### 0004 模型与分析
 

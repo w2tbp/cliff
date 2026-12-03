@@ -22,8 +22,8 @@
 | --- | --- | --- |
 | 存储与迁移 | [storage.md](storage.md) | 已实现（骨架） |
 | Web 外壳（路由/信封/SPA） | [web-shell.md](web-shell.md) | 已实现（骨架） |
-| 认证与安全 | [auth.md](auth.md) | 设计定稿，待实现 |
-| 书籍与导入 | [manuscript.md](manuscript.md) | 设计定稿，待实现 |
+| 认证与安全 | [auth.md](auth.md) | 已实现 |
+| 书籍与导入 | [manuscript.md](manuscript.md) | 实现中（书籍 CRUD 与导入已实现，清洗/切章待实现） |
 | 场景分析（AI 拆解） | [scene-analysis.md](scene-analysis.md) | 设计定稿，待实现 |
 | 模型调用（DeepSeek） | [ai.md](ai.md) | 设计定稿，待实现 |
 | 故事板 | [storyboard.md](storyboard.md) | 设计定稿，待实现 |

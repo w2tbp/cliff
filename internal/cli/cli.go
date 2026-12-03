@@ -80,7 +80,7 @@ func serve(version string, args []string) {
 	}
 	defer db.Close()
 
-	handler, err := server.New(cfg, db, logger)
+	handler, err := server.New(cfg, dirs, db, logger)
 	if err != nil {
 		logger.Fatalf("初始化服务失败: %v", err)
 	}

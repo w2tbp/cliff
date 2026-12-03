@@ -1,6 +1,6 @@
 # 书籍与导入
 
-状态：设计定稿，待实现（`internal/book`、`internal/manuscript`）。
+状态：书籍 CRUD 与导入已实现；清洗、切章、章节校正与阅读待实现（`internal/book`、`internal/manuscript`）。
 
 ## 责任与源码真相
 
@@ -34,5 +34,6 @@
 
 ## 验证
 
-- 集成测试（计划 `internal/book/book_test.go`、`internal/manuscript/manuscript_test.go`）：TXT/GBK/EPUB 导入、清洗 apply 清章节、切章与校正（合并/拆分/删除/调序）、阅读截取、越权 403/404、非法输入 400。
+- 已覆盖：`internal/book/book_test.go`（CRUD、状态推导、归属 403/404、删除清理文件）、`internal/manuscript/manuscript_test.go`（UTF-8/GBK/EPUB 导入、编码错误、替换导入清章节、20MiB 上限、预览 500 字）、`internal/server/book_http_test.go`（登录后建书→导入→来源→越权→删除全链路）。
+- 待补：清洗 apply 清章节、切章与校正（合并/拆分/删除/调序）、阅读截取。
 - 浏览器验收：导入 → 清洗 → 切章/校正 → 阅读定位。
