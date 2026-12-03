@@ -25,7 +25,7 @@ Go 1.26+（stdlib net/http、modernc.org/sqlite）· Vue 3 + TypeScript + Vite +
 ```bash
 export GOPROXY=https://goproxy.cn,direct
 make build        # 构建 cliff 二进制（先构建前端再内嵌产物）
-make dist         # 交叉编译 ubuntu 部署产物到 build/（linux/amd64、linux/arm64）
+make dist         # 交叉编译发布产物到 build/（linux/amd64、linux/arm64、windows/amd64）
 ./cliff serve -data-dir .local/dev-data -addr 127.0.0.1:9090
 ```
 

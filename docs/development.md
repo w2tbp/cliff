@@ -13,7 +13,7 @@
 ```bash
 export GOPROXY=https://goproxy.cn,direct
 make build      # 本机开发二进制：先构建前端再内嵌
-make dist       # ubuntu 部署产物：交叉编译 linux/amd64 + linux/arm64 到 build/
+make dist       # 发布产物：交叉编译 linux/amd64、linux/arm64、windows/amd64 到 build/
 ```
 
 - `internal/webui/dist` 与 `build/` 为构建产物，不入库。
