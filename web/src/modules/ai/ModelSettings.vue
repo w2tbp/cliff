@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { NButton, NInput, NInputNumber, NModal } from "naive-ui";
+import { computed, ref } from "vue";
+import { NButton, NInput, NInputNumber, NModal, NSelect } from "naive-ui";
 import { askConfirm } from "../../confirm";
 import { message } from "../../notify";
 import * as aiApi from "./ai.api";
+
+const MODEL_OPTIONS = [
+  { label: "deepseek-flash", value: "deepseek-flash" },
+  { label: "deepseek-pro", value: "deepseek-pro" },
+];
 
 const show = ref(false);
 const busy = ref(false);
@@ -15,6 +20,12 @@ const inputPrice = ref<number | null>(2);
 const outputPrice = ref<number | null>(8);
 const apiKey = ref("");
 const hasKey = ref(false);
+
+const modelOptions = computed(() =>
+  model.value && !MODEL_OPTIONS.some((item) => item.value === model.value)
+    ? [...MODEL_OPTIONS, { label: model.value, value: model.value }]
+    : MODEL_OPTIONS,
+);
 
 async function open() {
   error.value = "";
@@ -129,11 +140,11 @@ defineExpose({ open });
         </label>
         <label
           >模型
-          <NInput
+          <NSelect
             v-model:value="model"
-            placeholder="deepseek-chat"
-            :input-props="{ name: 'model', maxlength: 64 }"
+            :options="modelOptions"
             :disabled="busy"
+            style="width: 100%"
           />
         </label>
         <div class="price-row">
