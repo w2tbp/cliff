@@ -276,6 +276,66 @@ func TestSettingsValidation(t *testing.T) {
 	}
 }
 
+func TestModelOptionsLifecycle(t *testing.T) {
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	options, err := env.svc.ModelOptions(ctx, "owner")
+	if err != nil || len(options) != 2 ||
+		options[0] != (ModelOption{Model: "deepseek-flash", InputPrice: 2, OutputPrice: 8}) ||
+		options[1] != (ModelOption{Model: "deepseek-v4-pro", InputPrice: 9, OutputPrice: 27}) {
+		t.Fatalf("默认模型列表 = %+v, err = %v", options, err)
+	}
+
+	if _, err := env.svc.AddModelOption(ctx, "owner", ModelOption{Model: "deepseek-v4-pro", InputPrice: 9, OutputPrice: 27}); errorCode(t, err) != "MODEL_EXISTS" {
+		t.Fatalf("重复模型应 MODEL_EXISTS，得到 %v", err)
+	}
+	added, err := env.svc.AddModelOption(ctx, "owner", ModelOption{Model: " deepseek-chat ", InputPrice: 1, OutputPrice: 2})
+	if err != nil || len(added) != 3 || added[2].Model != "deepseek-chat" || added[2].InputPrice != 1 {
+		t.Fatalf("新增模型 = %+v, err = %v", added, err)
+	}
+
+	remaining, err := env.svc.DeleteModelOption(ctx, "owner", "deepseek-flash")
+	if err != nil || len(remaining) != 2 || remaining[0].Model != "deepseek-v4-pro" {
+		t.Fatalf("删除模型 = %+v, err = %v", remaining, err)
+	}
+	if _, err := env.svc.DeleteModelOption(ctx, "owner", "deepseek-flash"); errorCode(t, err) != "MODEL_NOT_FOUND" {
+		t.Fatalf("删除不存在的模型应 MODEL_NOT_FOUND，得到 %v", err)
+	}
+	if _, err := env.svc.DeleteModelOption(ctx, "owner", "  "); errorCode(t, err) != "INVALID_INPUT" {
+		t.Fatalf("空模型名应 INVALID_INPUT，得到 %v", err)
+	}
+
+	for _, model := range []string{"deepseek-v4-pro", "deepseek-chat"} {
+		if _, err := env.svc.DeleteModelOption(ctx, "owner", model); err != nil {
+			t.Fatal(err)
+		}
+	}
+	emptied, err := env.svc.ModelOptions(ctx, "owner")
+	if err != nil || len(emptied) != 0 {
+		t.Fatalf("清空后不应回填默认项: %+v, err = %v", emptied, err)
+	}
+
+	if _, err := env.db.Exec("INSERT INTO accounts(id, username, password_hash, created_at) VALUES('other', 'other', 'hash', '2026-12-03T00:00:00Z')"); err != nil {
+		t.Fatal(err)
+	}
+	other, err := env.svc.ModelOptions(ctx, "other")
+	if err != nil || len(other) != 2 {
+		t.Fatalf("其他账号模型列表 = %+v, err = %v", other, err)
+	}
+
+	long := strings.Repeat("m", 65)
+	for _, bad := range []ModelOption{
+		{Model: " "},
+		{Model: long},
+		{Model: "m", InputPrice: -1},
+		{Model: "m", OutputPrice: 10001},
+	} {
+		if _, err := env.svc.AddModelOption(ctx, "owner", bad); errorCode(t, err) != "INVALID_INPUT" {
+			t.Fatalf("非法模型项 %+v 应 INVALID_INPUT，得到 %v", bad, err)
+		}
+	}
+}
+
 func TestClientChat(t *testing.T) {
 	var gotAuth, gotPath string
 	var payload map[string]any

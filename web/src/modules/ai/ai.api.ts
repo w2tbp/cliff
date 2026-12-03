@@ -1,5 +1,7 @@
 import {
   request,
+  type ModelOption,
+  type ModelOptionList,
   type ModelSettingsView,
   type ModelTestResult,
 } from "../../api";
@@ -20,3 +22,13 @@ export const clearKey = () =>
 
 export const testConnection = () =>
   request<ModelTestResult>("/ai/test", { method: "POST" });
+
+export const listModels = () => request<ModelOptionList>("/ai/models");
+
+export const addModel = (body: ModelOption) =>
+  request<ModelOptionList>("/ai/models", { method: "POST", body });
+
+export const deleteModel = (model: string) =>
+  request<ModelOptionList>(`/ai/models/${encodeURIComponent(model)}`, {
+    method: "DELETE",
+  });

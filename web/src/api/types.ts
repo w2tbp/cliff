@@ -68,6 +68,16 @@ export interface ModelTestResult {
   model: string;
 }
 
+export interface ModelOption {
+  model: string;
+  inputPrice: number;
+  outputPrice: number;
+}
+
+export interface ModelOptionList {
+  models: ModelOption[];
+}
+
 export type AnalysisTaskStatus =
   | "RUNNING"
   | "SUCCEEDED"

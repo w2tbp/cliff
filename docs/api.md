@@ -59,6 +59,8 @@ GET（列表）、POST（创建）、GET /{id}、DELETE /{id}（彻底删除：�
 ### 模型 /api/v1/ai
 GET /settings（配置项 + `hasKey`，不回显 Key）、PUT /settings（请求体须为 v2 加密信封；`apiKey` 缺省/空白保留旧 Key）、DELETE /key（清空 Key）、POST /test（连通性测试，消耗少量 token；无 Key 400 `NO_MODEL_KEY`）。
 
+模型候选列表（按账号维护，可自行增删）：GET /models（从未维护过时返回内置 deepseek-flash/deepseek-v4-pro）、POST /models（body `{model,inputPrice,outputPrice}`；重名 409 `MODEL_EXISTS`）、DELETE /models/{model}（不在列表 404 `MODEL_NOT_FOUND`）。三者均返回 `{models:[{model,inputPrice,outputPrice}]}`。
+
 ### 分析（场景化）/api/v1/books/{bookId}/analysis
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |

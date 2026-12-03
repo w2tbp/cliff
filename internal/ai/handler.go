@@ -18,6 +18,56 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/ai/settings", s.handleSaveSettings)
 	mux.HandleFunc("DELETE /api/v1/ai/key", s.handleClearKey)
 	mux.HandleFunc("POST /api/v1/ai/test", s.handleTest)
+	mux.HandleFunc("GET /api/v1/ai/models", s.handleModelOptions)
+	mux.HandleFunc("POST /api/v1/ai/models", s.handleAddModelOption)
+	mux.HandleFunc("DELETE /api/v1/ai/models/{model}", s.handleDeleteModelOption)
+}
+
+func (s *Service) handleModelOptions(w http.ResponseWriter, r *http.Request) {
+	userID, err := accountID(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	models, err := s.ModelOptions(r.Context(), userID)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.OK(w, ModelOptionsView{Models: models})
+}
+
+func (s *Service) handleAddModelOption(w http.ResponseWriter, r *http.Request) {
+	userID, err := accountID(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	var input ModelOption
+	if err := httpx.DecodeJSON(r, &input); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	models, err := s.AddModelOption(r.Context(), userID, input)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.OK(w, ModelOptionsView{Models: models})
+}
+
+func (s *Service) handleDeleteModelOption(w http.ResponseWriter, r *http.Request) {
+	userID, err := accountID(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	models, err := s.DeleteModelOption(r.Context(), userID, r.PathValue("model"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.OK(w, ModelOptionsView{Models: models})
 }
 
 func (s *Service) handleSettings(w http.ResponseWriter, r *http.Request) {

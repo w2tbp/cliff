@@ -60,6 +60,27 @@ dialog h2 {
   gap: 12px;
   margin-top: 8px;
 }
+.model-tools {
+  display: flex;
+  gap: 8px;
+  margin-top: -6px;
+}
+.model-add {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid #dae0d5;
+  background: #eef1e9;
+  padding: 14px;
+}
+.model-add .muted {
+  margin: 0;
+}
+.model-add-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .dialog-actions .primary-button {
   margin-top: 0;
 }

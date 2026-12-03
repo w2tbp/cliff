@@ -19,7 +19,7 @@ import (
 
 const (
 	DefaultBaseURL     = "https://api.deepseek.com"
-	DefaultModel       = "deepseek-chat"
+	DefaultModel       = "deepseek-flash"
 	DefaultInputPrice  = 2.0
 	DefaultOutputPrice = 8.0
 )
