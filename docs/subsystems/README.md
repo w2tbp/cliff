@@ -4,7 +4,7 @@
 
 需求（做什么、为什么）在 [docs/PRD.md](../PRD.md)，规则在 [AGENTS.md](../../AGENTS.md)。这里只写"系统实际怎么运作、失败时怎样"。
 
-2026-12-03 范围收缩后，本期唯一交付物是故事板；知识库与报告子系统移出本期，契约已删除。
+2026-12-03 范围收缩后，拆书主线的唯一交付物是故事板；知识库与报告子系统移出本期，契约已删除。灵感碎片（堆肥堆）作为独立模块于 2026-12-04 落地。
 
 ## 模板
 
@@ -20,13 +20,14 @@
 
 | 子系统 | 文档 | 状态 |
 | --- | --- | --- |
-| 存储与迁移 | [storage.md](storage.md) | 已实现（迁移 0001–0006） |
+| 存储与迁移 | [storage.md](storage.md) | 已实现（迁移 0001–0008） |
 | Web 外壳（路由/信封/SPA） | [web-shell.md](web-shell.md) | 已实现 |
 | 认证与安全 | [auth.md](auth.md) | 已实现 |
 | 书籍与导入 | [manuscript.md](manuscript.md) | 已实现 |
 | 场景分析（AI 拆解） | [scene-analysis.md](scene-analysis.md) | 已实现 |
 | 模型调用（DeepSeek） | [ai.md](ai.md) | 已实现 |
 | 故事板 | [storyboard.md](storyboard.md) | 已实现 |
+| 灵感碎片 | [inspiration.md](inspiration.md) | 已实现（迁移 0008） |
 | 运维（部署/备份/日志） | [ops.md](ops.md) | 部分实现（serve/日志/version），backup/restore 为占位 |
 
 ## 维护规则

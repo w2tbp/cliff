@@ -86,10 +86,21 @@ GET /settings（配置项 + `hasKey`，不回显 Key）、PUT /settings（请求
 | PUT | /edit | body `{lanes:[{id,name}], assignments:[{sceneId,lane}], groups:[{id,name,sceneIds}]}`；lanes 1–8、id/名称唯一 ≤12 字、场景全覆盖、group 只允许连续且互不重叠（名称 ≤20 字）；未生成 → 404 `NO_STORYBOARD`；返回完整看板 |
 | DELETE | /edit | 恢复自动标注（清除分组/泳道/归属校正）；返回完整看板 |
 
+### 灵感碎片 /api/v1/inspirations
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | / | 本人碎片列表（`updated_at DESC`，全量返回，不分页） |
+| POST | / | body `{content,tags}`；正文 1–2000 字、标签 ≤8 个且每个 ≤16 字；201 |
+| PUT | /{id} | body 同 POST；全量覆盖正文与标签；他人 403、不存在 404 |
+| DELETE | /{id} | 硬删除，204；他人 403、不存在 404 |
+
+- 标签自动去空白与去重；返回 `{id,content,tags,createdAt,updatedAt}`。
+- 账号级全局数据，不关联书籍；关键词搜索与标签筛选由前端完成，无服务端查询参数。
+
 ### 其他
 - `GET /api/v1/health` → `{"status":"UP"}`（免鉴权）。
 - `GET /api/v1/crypto/params`（免鉴权，见上）。
-- 页面路由（非 API，SPA 回退）：`/login`、`/books/{bookId}`、`/books/{bookId}/storyboard` 返回 `index.html`。
+- 页面路由（非 API，SPA 回退）：`/login`、`/`、`/inspirations`、`/books/{bookId}`、`/books/{bookId}/storyboard` 返回 `index.html`。
 
 ## 新增 API 检查清单
 

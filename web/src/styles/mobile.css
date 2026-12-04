@@ -216,6 +216,39 @@
   .group-toolbar .secondary-button {
     min-height: 38px;
   }
+
+  /* 灵感碎片 */
+  .inspiration-heading {
+    align-items: flex-start;
+  }
+  .inspiration-capture {
+    padding: 16px;
+  }
+  .capture-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .capture-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .capture-row .n-button {
+    width: 100%;
+  }
+  .inspiration-toolbar {
+    flex-wrap: wrap;
+  }
+  .inspiration-toolbar .search-box {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .inspiration-grid {
+    grid-template-columns: 1fr;
+  }
+  .inspiration-edit-dialog {
+    width: calc(100vw - 16px);
+  }
 }
 
 @media (max-width: 480px) {
@@ -304,6 +337,12 @@
   }
   .empty-library h2 {
     font-size: 21px;
+  }
+  .inspiration-content {
+    font-size: 15px;
+  }
+  .inspiration-filters {
+    gap: 6px;
   }
 }
 

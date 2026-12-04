@@ -4,10 +4,10 @@
 
 ## 1. 项目与现状
 
-- 项目：Cliff · 拆书工作台——小说逆向工程私有 Web 工具。导入原著 → 清洗切章 → 场景化 AI 拆解 → 故事板（**唯一交付物**）。2026-12-03 范围收缩：全书报告与导出、人物/伏笔知识库、全文搜索、独立章节分析页、模型切章建议砍出本期；堆肥堆与大纲生成为后续独立模块。
+- 项目：Cliff · 拆书工作台——小说逆向工程私有 Web 工具。导入原著 → 清洗切章 → 场景化 AI 拆解 → 故事板（**拆书主线唯一交付物**）。2026-12-03 范围收缩：全书报告与导出、人物/伏笔知识库、全文搜索、独立章节分析页、模型切章建议砍出本期；灵感碎片（堆肥堆）已于 2026-12-04 作为独立模块落地，大纲生成为后续模块。
 - 当前阶段：**Go 全栈重写完成**（2026-12-03 启动，决策见 PRD）。形态：单 Go 二进制 + 内嵌 Vue SPA + SQLite；旧 Java 后端与旧前端已删除，`backup`/`restore` 子命令仍为占位。
 - 产品原则：AI 辅助而非代替用户判断；所有 AI 生成内容可编辑、可追溯（保留原文证据与 raw_response）；用户数据私有、可彻底删除；成本受控（BYOK、预算、确定性聚合优先）。
-- 功能路线：先做完整的拆书闭环；**堆肥堆（灵感碎片管理）与大纲生成是后续独立拓展模块**，需求未确认前不做设计、不写代码。
+- 功能路线：拆书闭环（导入 → 清洗切章 → 场景分析 → 故事板）为主线；灵感碎片（堆肥堆）已作为独立模块落地；大纲生成是后续拓展模块，需求未确认前不做设计、不写代码。
 
 ## 2. 技术栈（不得擅自更换或新增）
 
@@ -22,7 +22,7 @@
 ```
 main.go            # 二进制入口（thin：只调 internal/cli）
 internal/cli       # 子命令：serve / backup / restore / version
-internal/<domain>  # auth book manuscript ai analysis storyboard
+internal/<domain>  # auth book manuscript ai analysis storyboard inspiration
 internal/appdir    # 数据目录唯一决策点
 internal/applog    # 文件日志 + 轮转
 internal/store     # SQLite 打开、PRAGMA、嵌入式迁移
@@ -60,6 +60,7 @@ docs/              # 需求（PRD）与工程契约（subsystems）
 - AI 结果与校正分层存储，用户确认前不覆盖；quote 必须原文逐字；场景边界、类型、quote 只读。
 - 卡片分组（连续场景合并/拆组/命名）**仅服务故事板**，不改分析数据；泳道与分组有人工校正层，重新生成后旧校正失效。
 - 书籍接口先归属校验；首账号后注册关闭。
+- 灵感碎片是账号级独立数据，不关联书籍，不参与分析/缓存/故事板数据流；CRUD 零模型调用。
 - AI 运行时直连 DeepSeek API；dsh/pi 仅开发期工具（见 [docs/architecture.md](docs/architecture.md)）。
 
 ## 6. AI Agent 规则
