@@ -23,7 +23,7 @@ const bookSelect = `
 	LEFT JOIN sources s ON s.book_id = b.id`
 
 func (r *repository) listByOwner(ctx context.Context, ownerID string) ([]Book, error) {
-	rows, err := r.db.QueryContext(ctx, bookSelect+" WHERE b.owner_id = ? ORDER BY b.created_at DESC, b.id", ownerID)
+	rows, err := r.db.QueryContext(ctx, bookSelect+" WHERE b.owner_id = $1 ORDER BY b.created_at DESC, b.id", ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (r *repository) listByOwner(ctx context.Context, ownerID string) ([]Book, e
 }
 
 func (r *repository) findByOwner(ctx context.Context, ownerID, bookID string) (Book, bool, error) {
-	row := r.db.QueryRowContext(ctx, bookSelect+" WHERE b.id = ? AND b.owner_id = ?", bookID, ownerID)
+	row := r.db.QueryRowContext(ctx, bookSelect+" WHERE b.id = $1 AND b.owner_id = $2", bookID, ownerID)
 	book, err := scanBook(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -53,7 +53,7 @@ func (r *repository) findByOwner(ctx context.Context, ownerID, bookID string) (B
 
 func (r *repository) exists(ctx context.Context, bookID string) (bool, error) {
 	var count int
-	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM books WHERE id = ?", bookID).Scan(&count); err != nil {
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM books WHERE id = $1", bookID).Scan(&count); err != nil {
 		return false, err
 	}
 	return count > 0, nil
@@ -61,16 +61,16 @@ func (r *repository) exists(ctx context.Context, bookID string) (bool, error) {
 
 func (r *repository) insert(ctx context.Context, ownerID string, book Book) error {
 	_, err := r.db.ExecContext(ctx,
-		"INSERT INTO books(id, owner_id, title, author, created_at) VALUES(?, ?, ?, ?, ?)",
+		"INSERT INTO books(id, owner_id, title, author, created_at) VALUES($1, $2, $3, $4, $5)",
 		book.ID, ownerID, book.Title, book.Author, book.CreatedAt)
 	return err
 }
 
 func (r *repository) delete(ctx context.Context, bookID string) error {
-	if _, err := r.db.ExecContext(ctx, "DELETE FROM analysis_cache WHERE book_id = ?", bookID); err != nil {
+	if _, err := r.db.ExecContext(ctx, "DELETE FROM analysis_cache WHERE book_id = $1", bookID); err != nil {
 		return err
 	}
-	_, err := r.db.ExecContext(ctx, "DELETE FROM books WHERE id = ?", bookID)
+	_, err := r.db.ExecContext(ctx, "DELETE FROM books WHERE id = $1", bookID)
 	return err
 }
 

@@ -1,5 +1,6 @@
 CREATE TABLE inspirations (
   id         TEXT PRIMARY KEY,
+  row_seq    BIGINT GENERATED ALWAYS AS IDENTITY,
   owner_id   TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   content    TEXT NOT NULL,
   tags_json  TEXT NOT NULL DEFAULT '[]',

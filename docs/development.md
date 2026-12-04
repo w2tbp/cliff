@@ -19,12 +19,29 @@ make dist       # 发布产物：交叉编译 linux/amd64、linux/arm64、window
 - `internal/webui/dist` 与 `build/` 为构建产物，不入库。
 - 全新环境先 `make web`（或 `make build`）生成 dist，裸 `go build` / `go test ./...` 才能编译。
 - 未安装 make 时：先 `cd web && npm run build`，再 `go build -ldflags "-X main.version=dev" -o cliff .`；交叉编译用 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o build/cliff-linux-amd64 .`（arm64 同理）。
-- 测试：`go test ./...`；提交前验证门：`gofmt -l .` 无输出、`go vet ./...`、`go test ./...` 全绿。
+- 测试：`CLIFF_TEST_DATABASE_URL=… go test ./...`；提交前验证门：`gofmt -l .` 无输出、`go vet ./...`、全量测试绿。
+
+## 本地 PostgreSQL
+
+服务与测试都需要 PostgreSQL 14+。初始化示例（账号/库名可换，密码只放本地环境变量）：
+
+```bash
+sudo -u postgres psql -c "CREATE ROLE cliff LOGIN PASSWORD 'change-me'"
+sudo -u postgres createdb -O cliff cliff
+sudo -u postgres createdb -O cliff cliff_test
+export CLIFF_DATABASE_URL='postgres://cliff:change-me@127.0.0.1:5432/cliff?sslmode=disable'
+export CLIFF_TEST_DATABASE_URL='postgres://cliff:change-me@127.0.0.1:5432/cliff_test?sslmode=disable'
+```
+
+- 本机 peer 认证也可用 Unix socket：`postgres:///cliff_test?host=/var/run/postgresql`（需角色与 OS 用户同名）。
+- `store.Open` 启动时自动建 `schema_migrations` 并应用 0001–0008，无需手工建表。
+- 测试按测试创建独立 schema 并 `DROP SCHEMA ... CASCADE`，同一测试库可重复运行；账号需能建 schema。
+- 数据库连接串只通过 `CLIFF_DATABASE_URL` / `CLIFF_TEST_DATABASE_URL` 或 `-database-url` 传入，不要提交到仓库；启动日志会对密码脱敏。
 
 ## 本地运行与调试
 
-- 启动：`./cliff serve -data-dir .local/dev-data -addr 127.0.0.1:9090`（flag 覆盖环境变量）。
-- 环境变量：`CLIFF_DATA_DIR`、`CLIFF_BIND_ADDRESS`（默认 127.0.0.1）、`SERVER_PORT`（默认 8080）、`CLIFF_REGISTRATION_OPEN`、`CLIFF_TRANSPORT_ENCRYPTION`。
+- 启动：`CLIFF_DATABASE_URL=… ./cliff serve -data-dir .local/dev-data -addr 127.0.0.1:9090`（flag 覆盖环境变量，含 `-database-url`）。
+- 环境变量：`CLIFF_DATABASE_URL`、`CLIFF_DATA_DIR`、`CLIFF_BIND_ADDRESS`（默认 127.0.0.1）、`SERVER_PORT`（默认 8080）、`CLIFF_REGISTRATION_OPEN`、`CLIFF_TRANSPORT_ENCRYPTION`。
 - 停服（Windows）：`PID=$(netstat -ano | grep ":9090" | grep LISTENING | awk '{print $5}' | head -1) && taskkill //PID $PID //T //F`。后台任务的 TaskStop 只杀 bash 包装，杀不掉进程本身。
 - 本地免费用模型联调：实现 `internal/ai` 后提供 httptest 式假端点（测试用）；手工联调可在「系统配置 → 模型设置」里填任意占位 Key + 本地假端点（EndpointGuard 对显式白名单放行）。
 - API 调试：cookie jar 保存会话；`GET /api/v1/auth/csrf` 取 token，非 GET 带 `X-CSRF-TOKEN`；所有业务接口前缀 `/api/v1`，成功响应在 `data` 内。
@@ -35,14 +52,14 @@ make dist       # 发布产物：交叉编译 linux/amd64、linux/arm64、window
 - **shell 中文**：curl 内联 `-d '{中文}'` 会被码页损坏致 400；用 UTF-8 文件体 `--data-binary @file.json`。Python 控制台先 `export PYTHONIOENCODING=utf-8`。grep 日志加 `-a`。
 - **Key 传递**：`KEY=$(powershell.exe -NoProfile -Command "[Environment]::GetEnvironmentVariable('DS_CLIFF','User')" | tr -d '\r\n')` 再以环境变量传子进程；**不要** `powershell | python - <<EOF`（heredoc 占用 stdin，管道丢失）。
 - **EPUB**：目录页（首行 Table Of Contents/目录）、nav 项、封面短文档要跳过；XHTML 的 `<?xml?>` 声明要剥离；编码嗅探按 XML 声明/meta charset；spine href 有相对路径与百分号编码两种坑。
-- **Windows 文件锁**：SQLite 连接必须显式关闭；删数据目录前先停服（TaskStop 杀不掉独立进程）。
+- **PostgreSQL 未就绪**：`connection refused` / `database ... does not exist` 先查 5432 监听、库与角色；测试另需 `CLIFF_TEST_DATABASE_URL`，缺失时测试会直接失败并提示。服务进程与测试连接需在结束时关闭，避免残留连接占满 `max_connections`。
 - **浏览器验收（Qoder 自带浏览器）**：node_repl 驱动 `tab.ax` 设值/点击、`automation.snapshot` 取 uid 点击、`automation.evaluateScript` 断言、`tab.screenshot` 截图；二次确认是 Naive dialog，点页面内按钮；`wait_for` 的 text 须数组且按单节点匹配；Vue 受控输入用 native setter + dispatch input。**Browser 面板必须保持可见**：面板隐藏时渲染器暂停（`document.visibilityState=hidden`、rAF 不执行），截图与 Naive 弹窗开关过渡都会卡住。
 - **multipart 中文文件名**在 Windows curl 下会乱码（仅显示问题，扩展名判断正常）。
 - **推理模型 token**：reasoning_tokens 计入 max_tokens；输出预算 ≥16384，`finish_reason=length` 单独上报（见 [LESSONS.md](../LESSONS.md)）。
 
 ## 验收基线
 
-- `gofmt -l .` 无输出；`go vet ./...`、`go test ./...` 全绿（用例数随实现增长，以全绿为准）。
+- `gofmt -l .` 无输出；`go vet ./...`、`CLIFF_TEST_DATABASE_URL=… go test ./...` 全绿（用例数随实现增长，以全绿为准）。
 - 浏览器验收用 Qoder 自带浏览器走真实流程：注册/登录 → 左侧导航切换（拆书 / 灵感碎片 / 系统配置）→ 导入（含 EPUB）→ 清洗 → 切章/校正 → 分析 → 故事板（分组/泳道/侧栏编辑/反馈重跑）→ 删除；灵感碎片：左侧「灵感碎片」→ 记录 → 编辑 → 标签筛选 → 删除；系统配置：账号信息 + 模型设置；登录页与页脚显示构建版本（与 `/api/v1/health` 一致）；≤960px 视口验证汉堡抽屉可开关、页面无横向溢出。控制台零报错（导入前 /source 的 404 NO_SOURCE、未生成分析时故事板的 409 ANALYSIS_REQUIRED 属预期）。需视口仿真（如 390px 移动端）时改用 headless Chrome CDP 脚本并说明。
 - 深链接刷新：在 `/books/{id}` 直接刷新必须仍进入工作区；退出后登录页首个请求不出现 CSRF 403。
 - 真实书素材：《食南之徒》EPUB（用户本机 `F:/documentes/电子书/小说/马伯庸/`），基准约 17.4 万字、16 章；用真实 Key 跑分析前控制章数与预算，花费必须报告。

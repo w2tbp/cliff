@@ -79,7 +79,7 @@ func TestCleaningPreviewAndApply(t *testing.T) {
 	}
 	if _, err := env.db.Exec(`
 		INSERT INTO chapters(id, book_id, position, title, start_offset, end_offset, char_count, content_sha, confidence, abnormal)
-		VALUES('old-chapter', ?, 0, '旧章', 0, 10, 10, 'sha', 'high', '')`, env.bookID); err != nil {
+		VALUES('old-chapter', $1, 0, '旧章', 0, 10, 10, 'sha', 'high', '')`, env.bookID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -112,7 +112,7 @@ func TestCleaningPreviewAndApply(t *testing.T) {
 		t.Fatalf("charCount = %d", view.CharCount)
 	}
 	var chapters int
-	if err := env.db.QueryRow("SELECT COUNT(*) FROM chapters WHERE book_id = ?", env.bookID).Scan(&chapters); err != nil || chapters != 0 {
+	if err := env.db.QueryRow("SELECT COUNT(*) FROM chapters WHERE book_id = $1", env.bookID).Scan(&chapters); err != nil || chapters != 0 {
 		t.Fatalf("apply 后 chapters = %d, err = %v", chapters, err)
 	}
 

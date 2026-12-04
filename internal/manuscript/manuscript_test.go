@@ -17,6 +17,7 @@ import (
 	"cliff/internal/book"
 	"cliff/internal/httpx"
 	"cliff/internal/store"
+	"cliff/internal/testdb"
 )
 
 type testEnv struct {
@@ -31,7 +32,7 @@ type testEnv struct {
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "test.db"))
+	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +179,7 @@ func TestReplaceImportClearsChapters(t *testing.T) {
 	}
 	if _, err := env.db.Exec(`
 		INSERT INTO chapters(id, book_id, position, title, start_offset, end_offset, char_count, content_sha, confidence, abnormal)
-		VALUES('chapter-1', ?, 0, '第一章', 0, 5, 5, 'sha', 'high', '')`, env.bookID); err != nil {
+		VALUES('chapter-1', $1, 0, '第一章', 0, 5, 5, 'sha', 'high', '')`, env.bookID); err != nil {
 		t.Fatal(err)
 	}
 	second, err := env.svc.Import(ctx, env.bookID, "v2.txt", []byte("第二版正文内容。"), "", true)
@@ -189,7 +190,7 @@ func TestReplaceImportClearsChapters(t *testing.T) {
 		t.Fatal("替换导入应生成新来源 id")
 	}
 	var chapters int
-	if err := env.db.QueryRow("SELECT COUNT(*) FROM chapters WHERE book_id = ?", env.bookID).Scan(&chapters); err != nil {
+	if err := env.db.QueryRow("SELECT COUNT(*) FROM chapters WHERE book_id = $1", env.bookID).Scan(&chapters); err != nil {
 		t.Fatal(err)
 	}
 	if chapters != 0 {

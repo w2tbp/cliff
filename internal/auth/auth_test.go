@@ -11,13 +11,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"cliff/internal/config"
 	"cliff/internal/store"
+	"cliff/internal/testdb"
 )
 
 type testEnvelope struct {
@@ -45,7 +45,7 @@ func testConfig(t *testing.T, mutate func(*config.Config)) config.Config {
 
 func newTestService(t *testing.T, cfg config.Config) *Service {
 	t.Helper()
-	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}

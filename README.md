@@ -8,7 +8,7 @@
 
 ## 当前状态
 
-**Go 全栈已完成重写**（单 Go 二进制 + 内嵌 Vue SPA + SQLite）：认证、书籍与导入、清洗切章、场景分析、故事板、灵感碎片、系统配置与前端均已落地；`backup`/`restore` 子命令暂为占位。
+**Go 全栈已完成重写**（单 Go 二进制 + 内嵌 Vue SPA + PostgreSQL）：认证、书籍与导入、清洗切章、场景分析、故事板、灵感碎片、系统配置与前端均已落地；`backup`/`restore` 子命令暂为占位。
 
 ## 功能（本期目标）
 
@@ -19,11 +19,11 @@
 - **灵感碎片**：账号级闪念记录（正文 ≤2000 字、≤8 个标签）；快速记录、编辑、删除与前端搜索/标签筛选，零模型调用，不参与拆书主线。
 - **系统配置**：账号信息与 BYOK 模型设置；模型候选列表按账号维护，Key 加密保存、只回显掩码。
 - **创作工作台外壳**：左侧导航（拆书 / 灵感碎片 / 系统配置），窄屏折叠为抽屉；登录页与主界面页脚展示构建版本。
-- **私有与安全**：入口与接口双重鉴权，书籍严格归属校验；原文与分析数据仅存私有数据目录；书籍可彻底删除（含文件与缓存）；DeepSeek Key 加密存储、只回显掩码。
+- **私有与安全**：入口与接口双重鉴权，书籍严格归属校验；原文只存私有数据目录，业务与分析数据存 PostgreSQL；书籍可彻底删除（含文件与缓存）；DeepSeek Key 加密存储、只回显掩码。
 
 ## 技术栈
 
-Go 1.26+（stdlib net/http、modernc.org/sqlite）· Vue 3 + TypeScript + Vite + Vue Router + Pinia + Axios + Naive UI（主题覆盖）· DeepSeek（BYOK）；单二进制 + systemd 部署。
+Go 1.26+（stdlib net/http、pgx/v5）· PostgreSQL 14+ · Vue 3 + TypeScript + Vite + Vue Router + Pinia + Axios + Naive UI（主题覆盖）· DeepSeek（BYOK）；单二进制 + 外部 PostgreSQL + systemd 部署。
 
 ## 开发与运行
 
@@ -31,10 +31,11 @@ Go 1.26+（stdlib net/http、modernc.org/sqlite）· Vue 3 + TypeScript + Vite +
 export GOPROXY=https://goproxy.cn,direct
 make build        # 构建 cliff 二进制（先构建前端再内嵌产物）
 make dist         # 交叉编译发布产物到 build/（linux/amd64、linux/arm64、windows/amd64）
+export CLIFF_DATABASE_URL='postgres://cliff@127.0.0.1:5432/cliff?sslmode=disable'
 ./cliff serve -data-dir .local/dev-data -addr 127.0.0.1:9090
 ```
 
-前端构建需要 Node 22（系统 Node 18 会让 Vite 报错）；构建、测试、环境变量与已知陷阱详见 [docs/development.md](docs/development.md)。
+启动前需准备 PostgreSQL 14+ 数据库并设置 `CLIFF_DATABASE_URL`（或 `-database-url`）；前端构建需要 Node 22（系统 Node 18 会让 Vite 报错）。数据库初始化、测试、环境变量与已知陷阱详见 [docs/development.md](docs/development.md)。
 
 ## 文档
 

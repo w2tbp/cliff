@@ -95,7 +95,7 @@ func (s *Service) DeleteModelOption(ctx context.Context, userID, model string) (
 func (r *settingsRepository) findModelOptions(ctx context.Context, userID string) ([]ModelOption, bool, error) {
 	var raw string
 	err := r.db.QueryRowContext(ctx,
-		"SELECT models_json FROM model_options WHERE user_id = ?", userID).Scan(&raw)
+		"SELECT models_json FROM model_options WHERE user_id = $1", userID).Scan(&raw)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, false, nil
@@ -115,7 +115,7 @@ func (r *settingsRepository) saveModelOptions(ctx context.Context, userID string
 		return err
 	}
 	_, err = r.db.ExecContext(ctx, `
-		INSERT INTO model_options(user_id, models_json, updated_at) VALUES(?, ?, ?)
+		INSERT INTO model_options(user_id, models_json, updated_at) VALUES($1, $2, $3)
 		ON CONFLICT(user_id) DO UPDATE SET models_json = excluded.models_json, updated_at = excluded.updated_at`,
 		userID, string(raw), time.Now().UTC().Format(time.RFC3339))
 	return err

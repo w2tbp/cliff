@@ -18,6 +18,7 @@ import (
 
 	"cliff/internal/httpx"
 	"cliff/internal/store"
+	"cliff/internal/testdb"
 )
 
 type testEnv struct {
@@ -29,7 +30,7 @@ type testEnv struct {
 func newTestEnv(t *testing.T, guard *EndpointGuard) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "test.db"))
+	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}

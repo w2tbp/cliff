@@ -18,7 +18,7 @@ const inspirationSelect = `
 
 func (r *repository) listByOwner(ctx context.Context, ownerID string) ([]Inspiration, error) {
 	rows, err := r.db.QueryContext(ctx,
-		inspirationSelect+" WHERE owner_id = ? ORDER BY updated_at DESC, rowid DESC", ownerID)
+		inspirationSelect+" WHERE owner_id = $1 ORDER BY updated_at DESC, row_seq DESC", ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +36,7 @@ func (r *repository) listByOwner(ctx context.Context, ownerID string) ([]Inspira
 
 func (r *repository) find(ctx context.Context, ownerID, id string) (Inspiration, bool, error) {
 	item, err := scanInspiration(r.db.QueryRowContext(ctx,
-		inspirationSelect+" WHERE id = ? AND owner_id = ?", id, ownerID))
+		inspirationSelect+" WHERE id = $1 AND owner_id = $2", id, ownerID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Inspiration{}, false, nil
@@ -49,7 +49,7 @@ func (r *repository) find(ctx context.Context, ownerID, id string) (Inspiration,
 func (r *repository) exists(ctx context.Context, id string) (bool, error) {
 	var count int
 	if err := r.db.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM inspirations WHERE id = ?", id).Scan(&count); err != nil {
+		"SELECT COUNT(*) FROM inspirations WHERE id = $1", id).Scan(&count); err != nil {
 		return false, err
 	}
 	return count > 0, nil
@@ -62,7 +62,7 @@ func (r *repository) insert(ctx context.Context, ownerID string, item Inspiratio
 	}
 	_, err = r.db.ExecContext(ctx, `
 		INSERT INTO inspirations(id, owner_id, content, tags_json, created_at, updated_at)
-		VALUES(?, ?, ?, ?, ?, ?)`,
+		VALUES($1, $2, $3, $4, $5, $6)`,
 		item.ID, ownerID, item.Content, string(tags), item.CreatedAt, item.UpdatedAt)
 	return err
 }
@@ -73,8 +73,8 @@ func (r *repository) update(ctx context.Context, ownerID string, item Inspiratio
 		return false, err
 	}
 	result, err := r.db.ExecContext(ctx, `
-		UPDATE inspirations SET content = ?, tags_json = ?, updated_at = ?
-		WHERE id = ? AND owner_id = ?`,
+		UPDATE inspirations SET content = $1, tags_json = $2, updated_at = $3
+		WHERE id = $4 AND owner_id = $5`,
 		item.Content, string(tags), item.UpdatedAt, item.ID, ownerID)
 	if err != nil {
 		return false, err
@@ -88,7 +88,7 @@ func (r *repository) update(ctx context.Context, ownerID string, item Inspiratio
 
 func (r *repository) delete(ctx context.Context, ownerID, id string) (bool, error) {
 	result, err := r.db.ExecContext(ctx,
-		"DELETE FROM inspirations WHERE id = ? AND owner_id = ?", id, ownerID)
+		"DELETE FROM inspirations WHERE id = $1 AND owner_id = $2", id, ownerID)
 	if err != nil {
 		return false, err
 	}

@@ -20,6 +20,7 @@ import (
 	"cliff/internal/httpx"
 	"cliff/internal/manuscript"
 	"cliff/internal/store"
+	"cliff/internal/testdb"
 )
 
 type fakeAI struct {
@@ -85,7 +86,7 @@ type testEnv struct {
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "cliff.db"))
+	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +135,7 @@ func (e *testEnv) seed(text string, spans []chapterSpan) []string {
 		if _, err := e.db.Exec(`
 			INSERT INTO chapters(id, book_id, position, title, start_offset, end_offset,
 				char_count, content_sha, confidence, abnormal)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'manual', '')`,
+			VALUES($1, $2, $3, $4, $5, $6, $7, $8, 'manual', '')`,
 			id, e.bookID, index+1, span.title, span.start, span.end,
 			utf8.RuneCountInString(content), hex.EncodeToString(sum[:])); err != nil {
 			e.t.Fatal(err)
@@ -487,8 +488,8 @@ func (e *testEnv) seedLargeScenes(count int) {
 		INSERT INTO analysis_tasks(id, book_id, owner_id, status, model, prompt_version, budget,
 			estimate, total_chapters, done_chapters, failed_chapters, input_tokens, output_tokens,
 			cost, error, created_at, updated_at)
-		VALUES('analysis-task', ?, 'owner-1', 'SUCCEEDED', 'fake', 'scene-v1', NULL,
-			0, ?, ?, 0, 0, 0, 0, '', ?, ?)`, e.bookID, count, count, now, now); err != nil {
+		VALUES('analysis-task', $1, 'owner-1', 'SUCCEEDED', 'fake', 'scene-v1', NULL,
+			0, $2, $3, 0, 0, 0, 0, '', $4, $5)`, e.bookID, count, count, now, now); err != nil {
 		e.t.Fatal(err)
 	}
 	analysisJSON, _ := json.Marshal(analysis.SceneAnalysis{
@@ -501,7 +502,7 @@ func (e *testEnv) seedLargeScenes(count int) {
 		if _, err := tx.Exec(`
 			INSERT INTO chapters(id, book_id, position, title, start_offset, end_offset,
 				char_count, content_sha, confidence, abnormal)
-			VALUES(?, ?, ?, ?, 0, 100, 100, ?, 'manual', '')`,
+			VALUES($1, $2, $3, $4, 0, 100, 100, $5, 'manual', '')`,
 			chapterID, e.bookID, i, fmt.Sprintf("第%d章", i), sha); err != nil {
 			e.t.Fatal(err)
 		}
@@ -509,14 +510,14 @@ func (e *testEnv) seedLargeScenes(count int) {
 			INSERT INTO chapter_analyses(id, task_id, book_id, chapter_id, chapter_sha, status,
 				attempts, cached, cache_key, result_json, raw_response, history_json, input_tokens,
 				output_tokens, elapsed_ms, error, updated_at)
-			VALUES(?, 'analysis-task', ?, ?, ?, 'SUCCEEDED', 1, 0, '', '{}', '', '[]', 0, 0, 0, '', ?)`,
+			VALUES($1, 'analysis-task', $2, $3, $4, 'SUCCEEDED', 1, FALSE, '', '{}', '', '[]', 0, 0, 0, '', $5)`,
 			fmt.Sprintf("ca-%d", i), e.bookID, chapterID, sha, now); err != nil {
 			e.t.Fatal(err)
 		}
 		segments := fmt.Sprintf(`[{"chapterId":%q,"startOffset":0,"endOffset":100}]`, chapterID)
 		if _, err := tx.Exec(`
 			INSERT INTO scenes(id, book_id, ordinal, title, type, segments_json, analysis_json, source_sha, created_at)
-			VALUES(?, ?, ?, ?, 'normal', ?, ?, ?, ?)`,
+			VALUES($1, $2, $3, $4, 'normal', $5, $6, $7, $8)`,
 			fmt.Sprintf("scene-%d", i), e.bookID, i, fmt.Sprintf("场景%d", i),
 			segments, string(analysisJSON), sha, now); err != nil {
 			e.t.Fatal(err)
