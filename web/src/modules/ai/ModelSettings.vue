@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { NButton, NInput, NInputNumber, NModal, NSelect } from "naive-ui";
+import { computed, onMounted, ref } from "vue";
+import { NButton, NInput, NInputNumber, NSelect } from "naive-ui";
 import type { ModelOption } from "../../api";
 import { askConfirm } from "../../confirm";
 import { message } from "../../notify";
 import * as aiApi from "./ai.api";
 
-const show = ref(false);
 const busy = ref(false);
 const testing = ref(false);
 const modelsBusy = ref(false);
@@ -41,11 +40,10 @@ function onModelChange(value: string | null) {
   }
 }
 
-async function open() {
+async function load() {
   error.value = "";
   apiKey.value = "";
   adding.value = false;
-  show.value = true;
   try {
     const [settings, list] = await Promise.all([
       aiApi.getSettings(),
@@ -189,32 +187,25 @@ async function removeModelOption() {
   }
 }
 
-defineExpose({ open });
+onMounted(load);
 </script>
 
 <template>
-  <NModal
-    v-model:show="show"
-    :mask-closable="!busy"
-    :close-on-esc="!busy"
-    :auto-focus="false"
+  <section
+    class="settings-card model-settings-card"
+    aria-labelledby="model-settings-title"
   >
-    <div class="modal-panel" aria-labelledby="model-settings-title">
-      <div class="dialog-heading">
+    <div class="settings-card-heading">
+      <div>
         <p class="eyebrow">MODEL SETTINGS</p>
-        <button
-          class="close-button"
-          aria-label="关闭模型设置"
-          @click="show = false"
-        >
-          ×
-        </button>
+        <h2 id="model-settings-title">模型设置</h2>
       </div>
-      <h2 id="model-settings-title">模型设置</h2>
-      <p class="muted">
-        使用你自己的 DeepSeek API
-        Key（BYOK）。Key 加密保存，任何接口都无法读回。
-      </p>
+      <span class="settings-tag">{{ hasKey ? "KEY 已保存" : "BYOK" }}</span>
+    </div>
+    <p class="muted">
+      使用你自己的 DeepSeek API
+      Key（BYOK）。Key 加密保存，任何接口都无法读回。
+    </p>
       <form class="stack dialog-form" @submit.prevent="save">
         <label
           >Base URL
@@ -356,6 +347,5 @@ defineExpose({ open });
           </NButton>
         </div>
       </form>
-    </div>
-  </NModal>
+  </section>
 </template>

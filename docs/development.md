@@ -26,7 +26,7 @@ make dist       # 发布产物：交叉编译 linux/amd64、linux/arm64、window
 - 启动：`./cliff serve -data-dir .local/dev-data -addr 127.0.0.1:9090`（flag 覆盖环境变量）。
 - 环境变量：`CLIFF_DATA_DIR`、`CLIFF_BIND_ADDRESS`（默认 127.0.0.1）、`SERVER_PORT`（默认 8080）、`CLIFF_REGISTRATION_OPEN`、`CLIFF_TRANSPORT_ENCRYPTION`。
 - 停服（Windows）：`PID=$(netstat -ano | grep ":9090" | grep LISTENING | awk '{print $5}' | head -1) && taskkill //PID $PID //T //F`。后台任务的 TaskStop 只杀 bash 包装，杀不掉进程本身。
-- 本地免费用模型联调：实现 `internal/ai` 后提供 httptest 式假端点（测试用）；手工联调可在页面「模型设置」里填任意占位 Key + 本地假端点（EndpointGuard 对显式白名单放行）。
+- 本地免费用模型联调：实现 `internal/ai` 后提供 httptest 式假端点（测试用）；手工联调可在「系统配置 → 模型设置」里填任意占位 Key + 本地假端点（EndpointGuard 对显式白名单放行）。
 - API 调试：cookie jar 保存会话；`GET /api/v1/auth/csrf` 取 token，非 GET 带 `X-CSRF-TOKEN`；所有业务接口前缀 `/api/v1`，成功响应在 `data` 内。
 - 关键请求加密默认开启：登录/注册/模型设置请求体由浏览器自动加密；`CLIFF_TRANSPORT_ENCRYPTION=false` 走明文便于 curl 调试。该加密只覆盖三个请求体，页面、Cookie 与其余 API 仍是明文，不能替代 TLS。
 
@@ -43,7 +43,7 @@ make dist       # 发布产物：交叉编译 linux/amd64、linux/arm64、window
 ## 验收基线
 
 - `gofmt -l .` 无输出；`go vet ./...`、`go test ./...` 全绿（用例数随实现增长，以全绿为准）。
-- 浏览器验收用 Qoder 自带浏览器走真实流程：注册/登录 → 导入（含 EPUB）→ 清洗 → 切章/校正 → 分析 → 故事板（分组/泳道/侧栏编辑/反馈重跑）→ 删除；灵感碎片：顶部入口 → 记录 → 编辑 → 标签筛选 → 删除；控制台零报错（导入前 /source 的 404 NO_SOURCE、未生成分析时故事板的 409 ANALYSIS_REQUIRED 属预期）。需视口仿真（如 390px 移动端）时改用 headless Chrome CDP 脚本并说明。
+- 浏览器验收用 Qoder 自带浏览器走真实流程：注册/登录 → 左侧导航切换（拆书 / 灵感碎片 / 系统配置）→ 导入（含 EPUB）→ 清洗 → 切章/校正 → 分析 → 故事板（分组/泳道/侧栏编辑/反馈重跑）→ 删除；灵感碎片：左侧「灵感碎片」→ 记录 → 编辑 → 标签筛选 → 删除；系统配置：账号信息 + 模型设置；登录页与页脚显示构建版本（与 `/api/v1/health` 一致）；≤960px 视口验证汉堡抽屉可开关、页面无横向溢出。控制台零报错（导入前 /source 的 404 NO_SOURCE、未生成分析时故事板的 409 ANALYSIS_REQUIRED 属预期）。需视口仿真（如 390px 移动端）时改用 headless Chrome CDP 脚本并说明。
 - 深链接刷新：在 `/books/{id}` 直接刷新必须仍进入工作区；退出后登录页首个请求不出现 CSRF 403。
 - 真实书素材：《食南之徒》EPUB（用户本机 `F:/documentes/电子书/小说/马伯庸/`），基准约 17.4 万字、16 章；用真实 Key 跑分析前控制章数与预算，花费必须报告。
 - 性能门槛：百万字切章 <5s；看板 1000 场景内渲染 <2s。

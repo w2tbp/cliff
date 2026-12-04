@@ -1,5 +1,5 @@
 .auth-layout {
-  min-height: calc(100vh - 68px);
+  min-height: 100vh;
   display: grid;
   grid-template-columns: 1fr 1fr;
   padding: 28px;
@@ -41,7 +41,10 @@
   letter-spacing: 4px;
   margin-top: 35px;
 }
-.auth-story h1 span {
+.auth-story h1 .auth-title-line {
+  white-space: nowrap;
+}
+.auth-story h1 .auth-title-accent {
   color: #b5c0b8;
 }
 .story-intro {

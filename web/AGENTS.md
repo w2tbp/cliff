@@ -10,10 +10,13 @@
 - 查 Naive UI 组件 API/示例：`https://www.naiveui.com/zh-CN/components/<组件>.md`（含 API 与示例源码）；索引 `https://www.naiveui.com/zh-CN/llms.txt`。安装版本（^2.45.3）细节以 `node_modules/naive-ui` 类型定义为准。
 - 目录分层：
   - `src/api/`：`http.ts`（axios 实例、CSRF、信封解包、关键请求加密）、`types.ts`（后端 DTO 类型）、`index.ts` 统一导出；
-  - `src/modules/{auth,library,workspace,analysis,storyboard,inspiration,ai}/`：视图 + 模块内 `*.api.ts` 请求封装；
+  - `src/modules/{auth,library,workspace,analysis,storyboard,inspiration,settings,ai}/`：视图 + 模块内 `*.api.ts` 请求封装；
   - `src/stores/`：`auth` 与 `books` 两个 Pinia store；
+  - `src/components/`：跨模块组件（`AppVersion` 读取构建版本、`AppFooter` 统一页脚）；
   - `src/router/index.ts`：路由与登录守卫；`src/theme/naive.ts`：Naive 主题覆盖；`src/confirm.ts` / `src/notify.ts`：全局离散 dialog/message；`src/transport.ts`：X25519 请求加密。
-- 路由：`/login`、`/`（书库）、`/inspirations`（灵感碎片）、`/books/:bookId`（工作区：阅读 / 场景分析 / 故事板三个标签页）；history 模式依赖后端 SPA 回退。
+- 路由：`/login`、`/`（书库）、`/inspirations`（灵感碎片）、`/settings`（系统配置：账号信息 + 模型设置）、`/books/:bookId`（工作区：阅读 / 场景分析 / 故事板三个标签页）；history 模式依赖后端 SPA 回退。
+- 应用外壳：登录后左侧固定导航（拆书 / 灵感碎片 / 系统配置），底部账号与退出；≤960px 折叠为汉堡抽屉；登录页不显示侧栏。产品定位为「创作工作台」，拆书是功能模块名，不要改写成其他术语。
+- 版本号：唯一来源为后端 `main.version`，经 `GET /api/v1/health` 的 `version` 字段返回；统一用 `AppVersion` 展示，禁止前端硬编码。
 - 范围红线：拆书主线只有拆书闭环（导入 → 清洗切章 → 场景分析 → 故事板）；报告页、知识库、全文搜索已砍；灵感碎片已落地为独立模块；大纲生成未确认前不写代码。
 
 ## API 约定

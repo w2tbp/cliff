@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { NButton, NInput, NModal } from "naive-ui";
 import { useRouter } from "vue-router";
 import { ApiError, type Book } from "../../api";
+import AppFooter from "../../components/AppFooter.vue";
 import { message } from "../../notify";
 import { useAuthStore } from "../../stores/auth";
 import { useBooksStore } from "../../stores/books";
@@ -85,9 +86,9 @@ onMounted(load);
   <main class="workspace">
     <div class="workspace-heading">
       <div>
-        <p class="eyebrow">YOUR READING, RECONSTRUCTED</p>
+        <p class="eyebrow">DECONSTRUCT / INSPIRE / CREATE</p>
         <h1>我的书库<span class="book-count">{{ books.total }}</span></h1>
-        <p class="muted">留住每一次阅读，建立自己的创作参考。</p>
+        <p class="muted">从拆书到灵感，把创作需要的东西留在这里。</p>
       </div>
       <NButton type="primary" size="large" @click="openCreate">
         <span class="plus" aria-hidden="true">+</span>新建书籍
@@ -112,7 +113,7 @@ onMounted(load);
     <section v-else-if="books.total === 0" class="empty-library">
       <div class="empty-book" aria-hidden="true"><span>C</span></div>
       <p class="eyebrow">A NEW CHAPTER STARTS HERE</p>
-      <h2>每个创作知识库，<br />都从一本书开始。</h2>
+      <h2>每个创作工作台，<br />都从一本书开始。</h2>
       <p class="muted">先为它留一个位置，之后再逐章深入。</p>
       <NButton class="secondary-button" @click="openCreate">
         创建第一本书 →
@@ -151,9 +152,7 @@ onMounted(load);
         </div>
       </button>
     </section>
-    <footer class="workspace-footer">
-      <span>CLIFF · 看见故事背后的结构</span><span>仅自己可见</span>
-    </footer>
+    <AppFooter note="看见故事背后的结构" />
 
     <NModal
       v-model:show="createOpen"

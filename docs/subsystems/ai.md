@@ -5,6 +5,7 @@
 ## 责任与源码真相
 
 - 负责：模型设置（BYOK，Key 加密存储、`hasKey` 状态回显）、模型候选列表维护（按账号增删）、DeepSeekClient、EndpointGuard（SSRF 防护）、错误映射、网络重试。
+- 前端入口：左侧导航「系统配置」页内的「模型设置」区块（[SettingsView.vue](../../web/src/modules/settings/SettingsView.vue) 组合 [ModelSettings.vue](../../web/src/modules/ai/ModelSettings.vue)），不再使用顶部弹窗。
 - 不负责：业务 prompt 组装、结果校验与修复、预算估算（各分析域负责）。
 - 表：`model_settings`（每账号一条）、`model_options`（每账号一条 JSON 列表，无行 = 内置默认）。
 

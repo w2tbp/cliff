@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { NButton, NInput, NModal } from "naive-ui";
 import { useRouter } from "vue-router";
 import { ApiError, errorMessage, type Inspiration } from "../../api";
+import AppFooter from "../../components/AppFooter.vue";
 import { askConfirm } from "../../confirm";
 import { message } from "../../notify";
 import { useAuthStore } from "../../stores/auth";
@@ -352,9 +353,7 @@ onMounted(load);
       </article>
     </section>
 
-    <footer class="workspace-footer">
-      <span>CLIFF · 闪念也会腐熟成养分</span><span>仅自己可见</span>
-    </footer>
+    <AppFooter note="闪念也会腐熟成养分" />
 
     <NModal
       v-model:show="editOpen"

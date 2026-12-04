@@ -98,9 +98,9 @@ GET /settings（配置项 + `hasKey`，不回显 Key）、PUT /settings（请求
 - 账号级全局数据，不关联书籍；关键词搜索与标签筛选由前端完成，无服务端查询参数。
 
 ### 其他
-- `GET /api/v1/health` → `{"status":"UP"}`（免鉴权）。
+- `GET /api/v1/health` → `{"status":"UP","version":"<构建版本>"}`（免鉴权；`version` 即 `main.version`，由 Makefile 注入，前端登录页与页脚统一展示）。
 - `GET /api/v1/crypto/params`（免鉴权，见上）。
-- 页面路由（非 API，SPA 回退）：`/login`、`/`、`/inspirations`、`/books/{bookId}`、`/books/{bookId}/storyboard` 返回 `index.html`。
+- 页面路由（非 API，SPA 回退）：`/login`、`/`、`/inspirations`、`/settings`、`/books/{bookId}`、`/books/{bookId}/storyboard` 返回 `index.html`。
 
 ## 新增 API 检查清单
 

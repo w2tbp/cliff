@@ -29,7 +29,7 @@ func newTestServer(t *testing.T) *Server {
 	cfg := config.FromEnv()
 	cfg.TransportEncryption = false
 	cfg.RegistrationOpen = true
-	s, err := New(cfg, dirs, db, log.New(httptest.NewRecorder(), "", 0))
+	s, err := New(cfg, dirs, db, log.New(httptest.NewRecorder(), "", 0), "test-version")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +64,9 @@ func TestHealth(t *testing.T) {
 		t.Fatalf("status=%d env.Code=%d", rec.Code, env.Code)
 	}
 	if !strings.Contains(string(env.Data), `"status":"UP"`) {
+		t.Fatalf("data = %s", env.Data)
+	}
+	if !strings.Contains(string(env.Data), `"version":"test-version"`) {
 		t.Fatalf("data = %s", env.Data)
 	}
 	if env.ErrorCode != nil {

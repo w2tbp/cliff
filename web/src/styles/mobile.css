@@ -25,14 +25,6 @@
     box-shadow: 0 2px 10px rgba(44, 56, 51, 0.16);
   }
 
-  .topbar {
-    padding-left: max(16px, env(safe-area-inset-left));
-    padding-right: max(16px, env(safe-area-inset-right));
-  }
-  .topbar .text-button {
-    padding: 8px 4px;
-    font-size: 13px;
-  }
   .workspace {
     padding: 26px max(16px, env(safe-area-inset-right))
       max(16px, env(safe-area-inset-bottom))
@@ -252,31 +244,6 @@
 }
 
 @media (max-width: 480px) {
-  .topbar {
-    padding-left: max(12px, env(safe-area-inset-left));
-    padding-right: max(12px, env(safe-area-inset-right));
-    gap: 10px;
-  }
-  .topbar-right {
-    gap: 8px;
-  }
-  .username {
-    display: none;
-  }
-  .topbar .text-button {
-    font-size: 12.5px;
-    padding: 8px 3px;
-  }
-  .brand {
-    font-size: 18px;
-    letter-spacing: 2px;
-    gap: 9px;
-  }
-  .brand-mark {
-    width: 29px;
-    height: 33px;
-    font-size: 22px;
-  }
   .workspace {
     padding-top: 22px;
   }

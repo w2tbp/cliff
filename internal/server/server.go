@@ -32,10 +32,14 @@ type Server struct {
 	auth    *auth.Service
 	books   *book.Service
 	ai      *ai.Service
+	version string
 	handler http.Handler
 }
 
-func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger) (*Server, error) {
+func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger, version string) (*Server, error) {
+	if version == "" {
+		version = "dev"
+	}
 	authService, err := auth.New(cfg, db)
 	if err != nil {
 		return nil, err
@@ -50,14 +54,15 @@ func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger) 
 	storyboardService := storyboard.New(db, bookService, analysisService, aiService)
 	inspirationService := inspiration.New(db)
 	s := &Server{
-		cfg:    cfg,
-		db:     db,
-		log:    logger,
-		mux:    http.NewServeMux(),
-		assets: webui.FS(),
-		auth:   authService,
-		books:  bookService,
-		ai:     aiService,
+		cfg:     cfg,
+		db:      db,
+		log:     logger,
+		mux:     http.NewServeMux(),
+		assets:  webui.FS(),
+		auth:    authService,
+		books:   bookService,
+		ai:      aiService,
+		version: version,
 	}
 	s.routes(manuscriptService, analysisService, storyboardService, inspirationService)
 	s.handler = authService.Wrap(s.mux)
@@ -82,7 +87,7 @@ func (s *Server) routes(manuscriptService *manuscript.Service, analysisService *
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	httpx.OK(w, map[string]string{"status": "UP"})
+	httpx.OK(w, map[string]string{"status": "UP", "version": s.version})
 }
 
 // spa 服务嵌入的前端产物；未命中的非 API GET 路径回退到 index.html（history 路由）。

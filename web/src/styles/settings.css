@@ -1,0 +1,112 @@
+/* 系统配置：账号信息与模型设置 */
+
+.settings-workspace {
+  max-width: 1240px;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  margin-top: 32px;
+}
+
+.settings-card {
+  min-width: 0;
+  padding: 28px;
+  border: 1px solid var(--line);
+  background: var(--paper-raised);
+}
+
+.settings-card h2 {
+  margin: 8px 0 10px;
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.settings-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.settings-tag {
+  flex: none;
+  padding: 4px 7px;
+  border: 1px solid #c7cfc3;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  color: #5d6a63;
+}
+
+.settings-account dl {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  gap: 10px 12px;
+  margin: 24px 0 0;
+}
+
+.settings-account dt {
+  color: #7c8780;
+  font-size: 12px;
+}
+
+.settings-account dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.settings-logout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 26px;
+  padding: 10px 11px;
+  border: 1px solid var(--line-soft);
+  background: transparent;
+  color: #5c6962;
+  font-size: 12px;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.settings-logout:hover:not(:disabled) {
+  border-color: var(--line);
+  background: #edf0e8;
+  color: var(--ink);
+}
+
+.model-settings-card .dialog-form {
+  margin-top: 22px;
+}
+
+.model-settings-card .dialog-actions {
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+@media (max-width: 1100px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .settings-card {
+    padding: 20px;
+  }
+  .settings-grid {
+    gap: 16px;
+    margin-top: 24px;
+  }
+}
