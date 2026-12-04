@@ -4,13 +4,13 @@
 
 单 Go 二进制：stdlib `net/http` 服务 + 内嵌 Vue SPA（history 路由回退）+ SQLite 单文件。无 Web 框架、无 ORM、无消息队列、无外部缓存。数据目录私有，模型调用走用户 BYOK。
 
-**产品定位（2026-12-03 范围收缩）**：场景拆解 + 故事板是拆书主线的唯一交付物；全书报告、导出、人物/伏笔知识库、全文搜索、独立章节分析页不在本期。灵感碎片作为账号级独立模块于 2026-12-04 落地，不参与拆书主线。
+**产品定位（2026-12-03 范围收缩，2026-12-04 升级为创作工作台）**：产品从「私有拆书工作台」升级为「创作工作台」，slogan「先做个垃圾出来，别想着一次成功」。拆书保留为功能模块与主线，场景拆解 + 故事板是其唯一交付物；全书报告、导出、人物/伏笔知识库、全文搜索、独立章节分析页不在本期。灵感碎片作为账号级独立模块于 2026-12-04 落地，不参与拆书主线。
 
 ```
-浏览器（Vue 3 SPA：Router + Pinia + Axios + Naive UI）
+浏览器（Vue 3 SPA：左侧导航 / 登录页 / 拆书 / 灵感碎片 / 系统配置）
    │ Cookie 会话 + CSRF；/api/v1 统一信封；关键请求体 X25519 加密
    ▼
-cliff 二进制（internal/server 路由组装）
+cliff 二进制（internal/server 路由组装；版本经 /api/v1/health 暴露）
    ├── 域包：auth / book / manuscript / ai / analysis / storyboard
    ├── 基础设施：store（SQLite+迁移）/ httpx（信封错误）/ appdir / applog / webui / config
    ├── private/（导入原文、模型主密钥）
@@ -42,8 +42,9 @@ cliff 二进制（internal/server 路由组装）
 ## 前端（web/）
 
 - `api/http.ts`：axios 实例、`/api/v1` 基址、CSRF 自动获取/刷新、信封解包、关键请求加密；`api/types.ts` 集中后端 DTO 类型。
-- `modules/{auth,library,workspace,analysis,storyboard,inspiration,ai}/`：视图 + 模块内 `*.api.ts`；复杂面板拆子组件。
-- `stores/`：Pinia `auth` 与 `books`；`router/`：`/login`、`/`、`/inspirations`、`/books/:bookId`（工作区：阅读 / 场景分析 / 故事板三个标签页）。
+- `modules/{auth,library,workspace,analysis,storyboard,inspiration,settings,ai}/`：视图 + 模块内 `*.api.ts`；复杂面板拆子组件。
+- `stores/`：Pinia `auth` 与 `books`；`router/`：`/login`、`/`、`/inspirations`、`/settings`、`/books/:bookId`（工作区：阅读 / 场景分析 / 故事板三个标签页）。
+- `App.vue`：登录后固定左侧导航（拆书 / 灵感碎片 / 系统配置）与账号区；≤960px 折叠为汉堡抽屉；登录页不显示侧栏。`components/AppVersion.vue` 从 `/api/v1/health` 读取构建版本，登录页与各页脚统一展示。
 - `theme/naive.ts`：Naive UI 主题覆盖（仅表单/对话框/表格/标签/消息），整体视觉沿用暖色纸张设计语言；保留移动端适配。
 - 前端规范见 [web/AGENTS.md](../web/AGENTS.md)。
 

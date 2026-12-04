@@ -30,5 +30,5 @@
 
 ## 验证
 
-- [internal/server/server_test.go](../../internal/server/server_test.go)：health 信封、未知 API 404、SPA 回退、405。
+- [internal/server/server_test.go](../../internal/server/server_test.go)：health 信封（含构建版本）、未知 API 404、SPA 回退、405。
 - 前端构建后跑真实浏览器验收（见 [development.md](../development.md)）。

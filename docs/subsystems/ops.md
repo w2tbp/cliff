@@ -30,4 +30,4 @@
 ## 验证
 
 - 备份/恢复实现后须补 Go 测试：备份 → 删数据 → 恢复 → 数据完整；损坏备份拒绝恢复。
-- serve 冒烟：health 信封、SPA 回退、数据目录与日志创建（已存在于 server/store 测试）。
+- serve 冒烟：health 信封（`status` + `version`）、SPA 回退、数据目录与日志创建（已存在于 server/store 测试）。
