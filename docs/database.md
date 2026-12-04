@@ -1,13 +1,17 @@
 # 数据库设计
 
-SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc.org/sqlite`），无 ORM。迁移为自写嵌入式方案：`internal/store/migrations/NNNN-*.sql` 按序应用，`PRAGMA user_version` 记录版本（见 [storage.md](subsystems/storage.md)）。
+PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无 ORM。迁移为自写嵌入式方案：`internal/store/migrations/NNNN-*.sql` 按序应用，`schema_migrations` 记录版本、文件校验和与应用时间（见 [storage.md](subsystems/storage.md)）。
 
 > 状态：`0001`–`0008` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景、故事板、模型候选列表、灵感碎片）。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
 
-## 迁移规则
+## 迁移机制
 
-- 新增结构变更 = 新建递增编号 SQL 文件；**禁止修改已发布的迁移文件**。
-- 主键一律 `TEXT`（应用侧 UUID）；时间一律 `TEXT`（UTC RFC3339）；布尔用 `INTEGER` 0/1；金额/价格用 `REAL`（人民币元）。
+- 启动时先取 PostgreSQL advisory lock（进程间互斥），再读 `schema_migrations`；每个待应用迁移单独事务执行，成功后写入 `version` / `checksum` / `applied_at`。
+- 已应用迁移的 checksum 与当前文件不一致 → 拒绝启动；数据库存在未知版本 → 拒绝启动。
+- 新增结构变更 = 新建递增编号 SQL 文件；**禁止修改已发布的迁移文件**（校验和会失配）。
+- 主键一律 `TEXT`（应用侧 UUID）；时间一律 `TEXT`（UTC RFC3339）；布尔用 `BOOLEAN`；金额/价格用 `DOUBLE PRECISION`（人民币元）；密钥密文用 `BYTEA`。
+- 用户名大小写不敏感：`accounts.username` 本身保留输入值，`lower(username)` 唯一索引兜底；查询统一 `lower(username) = lower($1)`。
+- 需要"最新一条/稳定排序"的表增加内部 `row_seq BIGINT GENERATED ALWAYS AS IDENTITY`，排序用 `updated_at/created_at DESC, row_seq DESC`，替代 SQLite 的隐式 `rowid`。
 - 外键级联删除只用于"归属链"（account→book→source/chapters/model_settings/task 行）；**chapter_id 在下游表故意不设外键**（见下）。
 
 ## 表清单
@@ -16,7 +20,7 @@ SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc
 
 | 表 | 说明 |
 | --- | --- |
-| accounts | id、username（NOCASE 唯一）、password_hash（Argon2id PHC）、created_at |
+| accounts | id、username、password_hash（Argon2id PHC）、created_at；`lower(username)` 唯一索引 |
 | sessions | id、account_id→accounts 级联；csrf_token、created_at、expires_at（含过期索引） |
 
 ### 0002 匿名 CSRF 会话（已实现）
@@ -30,39 +34,38 @@ SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc
 | 表 | 说明 |
 | --- | --- |
 | books | id、owner_id→accounts 级联；title、author（默认 ''）、created_at（列表状态由 sources/chapters 派生：empty/imported/ready） |
-| sources | id 主键、book_id 唯一→books 级联；filename、encoding、byte_size、char_count（非空白字符数）、content_sha（working.txt 的 sha256）、cleaned(0/1)、split_at（NULL=未切章）、imported_at |
+| sources | id 主键、book_id 唯一→books 级联；filename、encoding、byte_size、char_count（非空白字符数）、content_sha（working.txt 的 sha256）、cleaned（BOOLEAN）、split_at（NULL=未切章）、imported_at |
 | chapters | book_id→books 级联；position、title、start_offset/end_offset（UTF-8 字节偏移，指向 working.txt）、char_count、content_sha、confidence（high/medium/low/manual）、abnormal（''/TOO_SHORT/TOO_LONG/ORDER） |
 
 - 清洗 apply、删除章节与调序会重算 `sources.char_count/content_sha`；合并/拆分更新涉及章节的 `char_count/content_sha`。
 
-### 0004 模型与分析（已实现）
+### 0004 模型设置（已实现）
 
 | 表 | 说明 |
 | --- | --- |
-| model_settings | user_id 主键；base_url、model、input_price/output_price、key_cipher/key_nonce（AES-GCM）、updated_at |
-| analysis_tasks | id、book_id、owner_id；status、model、prompt_version、budget（可空）、estimate、total/done/failed_chapters、input/output_tokens、cost、error、created_at/updated_at |
-| chapter_analyses | task_id→analysis_tasks 级联；**book_id/chapter_id 无外键**；status、attempts、cached、cache_key、result_json（scene-v1：场景切分 + 各场景拆解）、raw_response、history_json（历次重跑/修复的 feedback + 结果 + raw 留档）、content_sha、token/耗时、updated_at |
+| model_settings | user_id 主键；base_url、model、input_price/output_price（DOUBLE PRECISION）、key_cipher/key_nonce（BYTEA，AES-GCM）、updated_at |
+
+### 0005 场景分析、场景与校正（已实现）
+
+| 表 | 说明 |
+| --- | --- |
+| analysis_tasks | id、row_seq、book_id、owner_id；status、model、prompt_version、budget（可空）、estimate、total/done/failed_chapters、input/output_tokens、cost、error、created_at/updated_at |
+| chapter_analyses | id、row_seq、task_id→analysis_tasks 级联；**book_id/chapter_id 无外键**；status、attempts、cached（BOOLEAN）、cache_key、result_json（scene-v1：场景切分 + 各场景拆解）、raw_response、history_json（历次重跑/修复的 feedback + 结果 + raw 留档）、chapter_sha、token/耗时、updated_at |
 | analysis_cache | cache_key 主键（sha(prompt 版本+接续期望+批次正文)）→ result_json；book_id 供删书清理；正文变化后按 key 自然失效 |
-
-- 反馈重跑不走 `analysis_cache`；结果覆盖 `chapter_analyses` 当前值，上一版追加进 `history_json`。
-
-### 0005 场景与场景校正（已实现）
-
-| 表 | 说明 |
-| --- | --- |
 | scenes | id、book_id→books 级联；ordinal（全书顺序）、title、type（normal/flashback/dream/letter/retelling/embedded）、segments_json（各章内起止偏移与章 id，**无外键**）、analysis_json（AI 拆解原样）、source_sha、created_at |
 | scene_edits | scene_id 主键（场景重建后自然失效）；overrides_json（文本字段覆盖）、base_source_sha、edited_at |
 
+- 反馈重跑不走 `analysis_cache`；结果覆盖 `chapter_analyses` 当前值，上一版追加进 `history_json`。
 - 跨章场景在 `scenes` 中表现为一条记录、多个 segments；合并由服务端在分析落库时确定性完成。
 - 章节被删除后 scenes 保留（segments 指向已不存在的 chapter_id），界面按"未关联章节"展示。
 - 重新分析重建 scenes：替换涉及当前章节的行、保留仅指向已删章节的行；`scene_edits` 随 scenes 级联删除。
 - 分组不是分析层数据，存于 `storyboard_edits`（0006）。
 
-### 0006 故事板
+### 0006 故事板（已实现）
 
 | 表 | 说明 |
 | --- | --- |
-| storyboard_tasks | book_id/owner_id 级联；status、model、prompt_version、estimate、budget（可空）、total_scenes/done_scenes、input/output_tokens、cost、source_sha、result_json（lanes 泳道 + scenes[].lane）、raw_response、error、created_at/updated_at |
+| storyboard_tasks | id、row_seq、book_id/owner_id 级联；status、model、prompt_version、estimate、budget（可空）、total_scenes/done_scenes、input/output_tokens、cost、source_sha、result_json（lanes 泳道 + scenes[].lane）、raw_response、error、created_at/updated_at |
 | storyboard_edits | book_id 主键（覆盖式）；base_task_id（校正所基于的任务）、result_json（lanes、场景归属 scenes[].lane、分组 groups）、edited_at |
 
 ### 0007 模型候选列表（已实现）
@@ -77,7 +80,7 @@ SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc
 
 | 表 | 说明 |
 | --- | --- |
-| inspirations | id、owner_id→accounts 级联；content（1–2000 字）、tags_json（字符串数组 JSON，≤8 个且每个 ≤16 字）、created_at、updated_at；索引 `(owner_id, updated_at)` |
+| inspirations | id、row_seq、owner_id→accounts 级联；content（1–2000 字）、tags_json（字符串数组 JSON，≤8 个且每个 ≤16 字）、created_at、updated_at；索引 `(owner_id, updated_at)` |
 
 - 账号级全局数据，不关联书/场景；列表全量返回，标签筛选与搜索在前端完成。
 

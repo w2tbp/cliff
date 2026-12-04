@@ -10,15 +10,15 @@
 
 ## 运行时路径
 
-1. `GET /api/v1/inspirations`：认证中间件注入账号 → handler 取 ownerID → service.List → repo 按 `updated_at DESC, rowid DESC` 读取 → 信封返回数组。
+1. `GET /api/v1/inspirations`：认证中间件注入账号 → handler 取 ownerID → service.List → repo 按 `updated_at DESC, row_seq DESC` 读取 → 信封返回数组。
 2. `POST /api/v1/inspirations`：`DecodeJSON`（拒绝未知字段）→ 正文去空白、标签去空白去重（正文 1–2000 字，标签 ≤8 个且每个 ≤16 字）→ UUID + UTC RFC3339 落库 → 201。
 3. `PUT /api/v1/inspirations/{id}`：先按 owner 取记录（他人 403、不存在 404）→ 校验 → 覆盖 content/tags/updated_at。
 4. `DELETE /api/v1/inspirations/{id}`：先归属校验 → 删除行 → 204。
 
 ## 状态与存储
 
-- 表 `inspirations`（迁移 0008）：`id`、`owner_id`→accounts 级联、`content`、`tags_json`（字符串数组 JSON）、`created_at`、`updated_at`；索引 `(owner_id, updated_at)`。
-- 仅 SQLite，无文件存储；账号删除时随外键级联删除。
+- 表 `inspirations`（迁移 0008）：`id`、`owner_id`→accounts 级联、`content`、`tags_json`（字符串数组 JSON）、`created_at`、`updated_at`，内部 `row_seq` 做稳定排序；索引 `(owner_id, updated_at)`。
+- 仅 PostgreSQL，无文件存储；账号删除时随外键级联删除。
 - 列表全量返回，不分页；标签筛选与关键词搜索在前端完成（单用户规模）。
 
 ## 约束与失败行为
