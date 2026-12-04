@@ -54,7 +54,7 @@ async function retry() {
   <main class="auth-layout">
     <section class="auth-story">
       <p class="eyebrow light">READ, DECONSTRUCT, CREATE</p>
-      <h1>把故事拆开，<br />把灵感<span>留下。</span></h1>
+      <h1>把故事拆开，<br /><span class="auth-title-line">把灵感<span class="auth-title-accent">留下。</span></span></h1>
       <p class="story-intro">
         拆书是方法，创作才是目的。<br />先做个垃圾出来，别想着一次成功
       </p>

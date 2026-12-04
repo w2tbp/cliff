@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { NConfigProvider, dateZhCN, zhCN } from "naive-ui";
 import { useRoute, useRouter } from "vue-router";
 import AppVersion from "./components/AppVersion.vue";
@@ -13,6 +13,10 @@ const router = useRouter();
 const route = useRoute();
 const loggingOut = ref(false);
 const menuOpen = ref(false);
+const isMobile = ref(false);
+const menuButton = ref<HTMLButtonElement | null>(null);
+const sidebar = ref<HTMLElement | null>(null);
+let mobileMedia: MediaQueryList | null = null;
 const showShell = computed(
   () => auth.authenticated && route.name !== "login",
 );
@@ -25,12 +29,52 @@ const userInitial = computed(
   () => auth.account?.username.slice(0, 1).toUpperCase() ?? "C",
 );
 
+function syncMobile(event: MediaQueryList | MediaQueryListEvent) {
+  isMobile.value = event.matches;
+  if (!event.matches) menuOpen.value = false;
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape" && menuOpen.value) menuOpen.value = false;
+}
+
+async function closeMenu() {
+  menuOpen.value = false;
+  await nextTick();
+  if (isMobile.value) menuButton.value?.focus();
+}
+
+onMounted(() => {
+  mobileMedia = window.matchMedia("(max-width: 960px)");
+  syncMobile(mobileMedia);
+  mobileMedia.addEventListener("change", syncMobile);
+  window.addEventListener("keydown", onKeydown);
+});
+
+onUnmounted(() => {
+  mobileMedia?.removeEventListener("change", syncMobile);
+  window.removeEventListener("keydown", onKeydown);
+});
+
 watch(
   () => route.fullPath,
   () => {
     menuOpen.value = false;
   },
 );
+
+watch(menuOpen, async (open) => {
+  if (open) {
+    await nextTick();
+    sidebar.value?.querySelector<HTMLElement>(".sidebar-link")?.focus();
+    return;
+  }
+  const focusInside = sidebar.value?.contains(document.activeElement) ?? false;
+  if (isMobile.value && focusInside) {
+    await nextTick();
+    menuButton.value?.focus();
+  }
+});
 
 async function logout() {
   if (loggingOut.value) return;
@@ -54,6 +98,7 @@ async function logout() {
     <div v-if="showShell" class="app-shell app-layout">
       <header class="mobile-bar">
         <button
+          ref="menuButton"
           class="menu-toggle"
           type="button"
           aria-label="打开菜单"
@@ -73,13 +118,16 @@ async function logout() {
         class="sidebar-scrim"
         type="button"
         aria-label="关闭菜单"
-        @click="menuOpen = false"
+        @click="closeMenu"
       ></button>
 
       <aside
         id="app-sidebar"
+        ref="sidebar"
         class="sidebar"
         :class="{ open: menuOpen }"
+        :inert="isMobile && !menuOpen"
+        :aria-hidden="isMobile && !menuOpen ? 'true' : undefined"
         aria-label="主导航与账号"
       >
         <RouterLink
