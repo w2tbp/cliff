@@ -2,7 +2,7 @@
 
 SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc.org/sqlite`），无 ORM。迁移为自写嵌入式方案：`internal/store/migrations/NNNN-*.sql` 按序应用，`PRAGMA user_version` 记录版本（见 [storage.md](subsystems/storage.md)）。
 
-> 状态：`0001`–`0007` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景、故事板、模型候选列表）。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
+> 状态：`0001`–`0008` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景、故事板、模型候选列表、灵感碎片）。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
 
 ## 迁移规则
 
@@ -73,6 +73,14 @@ SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc
 
 - 无行表示"从未维护"，接口返回内置默认项；任何增删都整表落库，删除到空后保持为空，不回填默认。
 
+### 0008 灵感碎片（已实现）
+
+| 表 | 说明 |
+| --- | --- |
+| inspirations | id、owner_id→accounts 级联；content（1–2000 字）、tags_json（字符串数组 JSON，≤8 个且每个 ≤16 字）、created_at、updated_at；索引 `(owner_id, updated_at)` |
+
+- 账号级全局数据，不关联书/场景；列表全量返回，标签筛选与搜索在前端完成。
+
 ## 关键语义（改代码前必读）
 
 - **chapter_id 无外键是刻意设计**：章节可被删除/重切，下游分析/场景保留，按"未关联章节"展示。不要"修复"成外键级联。
@@ -85,4 +93,5 @@ SQLite 单文件（`data-dir/cliff.db`），WAL；仓储层直接 SQL（`modernc
 - **跨章合并**：仅当章末场景段「悬空」与下章首段「承上」严格互补时合并；悬空无承接保留为单场景并提示。
 - **反馈重跑**：绕缓存、一次性、留档（history_json）、计入花费；成功后旧校正失效。
 - **删书**：级联删行 + 按 cache_key 清 analysis_cache + 删 texts 目录。
+- **灵感碎片**：账号级独立数据，不进入书籍归属链；标签以 JSON 数组存储，读取失败按错误处理，不当作空标签。
 - 不设知识库/报告表（2026-12-03 砍出本期）。

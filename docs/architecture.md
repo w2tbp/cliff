@@ -4,7 +4,7 @@
 
 单 Go 二进制：stdlib `net/http` 服务 + 内嵌 Vue SPA（history 路由回退）+ SQLite 单文件。无 Web 框架、无 ORM、无消息队列、无外部缓存。数据目录私有，模型调用走用户 BYOK。
 
-**产品定位（2026-12-03 范围收缩）**：场景拆解 + 故事板是唯一交付物；全书报告、导出、人物/伏笔知识库、全文搜索、独立章节分析页不在本期。
+**产品定位（2026-12-03 范围收缩）**：场景拆解 + 故事板是拆书主线的唯一交付物；全书报告、导出、人物/伏笔知识库、全文搜索、独立章节分析页不在本期。灵感碎片作为账号级独立模块于 2026-12-04 落地，不参与拆书主线。
 
 ```
 浏览器（Vue 3 SPA：Router + Pinia + Axios + Naive UI）
@@ -37,12 +37,13 @@ cliff 二进制（internal/server 路由组装）
 | ai | BYOK 设置、Key 加密、EndpointGuard、DeepSeekClient | [ai.md](subsystems/ai.md) |
 | analysis | 场景化分析任务、边界校验、缓存、预算、重跑反馈、场景校正 | [scene-analysis.md](subsystems/scene-analysis.md) |
 | storyboard | 泳道标注、场景分组与卡片校正、看板数据 | [storyboard.md](subsystems/storyboard.md) |
+| inspiration | 灵感碎片 CRUD、标签归一、账号归属 | [inspiration.md](subsystems/inspiration.md) |
 
 ## 前端（web/）
 
 - `api/http.ts`：axios 实例、`/api/v1` 基址、CSRF 自动获取/刷新、信封解包、关键请求加密；`api/types.ts` 集中后端 DTO 类型。
-- `modules/{auth,library,workspace,analysis,storyboard,ai}/`：视图 + 模块内 `*.api.ts`；复杂面板拆子组件。
-- `stores/`：Pinia `auth` 与 `books`；`router/`：`/login`、`/`、`/books/:bookId`（工作区：阅读 / 场景分析 / 故事板三个标签页）。
+- `modules/{auth,library,workspace,analysis,storyboard,inspiration,ai}/`：视图 + 模块内 `*.api.ts`；复杂面板拆子组件。
+- `stores/`：Pinia `auth` 与 `books`；`router/`：`/login`、`/`、`/inspirations`、`/books/:bookId`（工作区：阅读 / 场景分析 / 故事板三个标签页）。
 - `theme/naive.ts`：Naive UI 主题覆盖（仅表单/对话框/表格/标签/消息），整体视觉沿用暖色纸张设计语言；保留移动端适配。
 - 前端规范见 [web/AGENTS.md](../web/AGENTS.md)。
 
@@ -54,6 +55,7 @@ cliff 二进制（internal/server 路由组装）
 4. **场景分析（核心）**：逐章一次融合调用：规则段为强制边界（符号分隔行/小标题绝对不可跨；空行默认边界，整段过渡/弱场景可带标注并入相邻场景）；模型在规则段内用原文锚点细分场景并输出各场景拆解；服务端定位锚点、逐字校验，失败降级回落规则边界；章末「悬空」与下章首段「承上」严格互补时确定性合并为跨章场景；超 12000 字章节按规则段分批调用，批间复用悬空/承上合并；`chapter_analyses` 落库（含 raw_response），`scenes` 物化场景单元。
 5. **故事板**：只读有效场景与场景校正 → **全书一次调用**标注剧情线（1–8 条泳道，超上下文按场景窗口分批并对齐泳道定义）；场景卡默认一场景一卡，人工可把连续场景合并为一张卡（分组）或拆组、命名；分组仅服务故事板，不改分析数据；分析变更后看板标记过期，手动重新生成（支持反馈）。
 6. **删书**：级联删行 + 按 cache_key 清 analysis_cache + 删 texts 目录。
+7. **灵感碎片**：账号级 CRUD（正文 ≤2000 字 + ≤8 个标签）；仅 SQLite，无模型调用与文件存储，不进入拆书数据流。
 
 ## 分析任务框架（唯一模型调用入口）
 
