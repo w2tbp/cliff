@@ -5,13 +5,13 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"cliff/internal/appdir"
 	"cliff/internal/config"
 	"cliff/internal/store"
+	"cliff/internal/testdb"
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -21,7 +21,7 @@ func newTestServer(t *testing.T) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.Open(filepath.Join(dir, "test.db"))
+	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}

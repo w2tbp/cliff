@@ -17,9 +17,6 @@ func TestResolveCreatesLayout(t *testing.T) {
 			t.Fatalf("目录未创建: %s", d)
 		}
 	}
-	if filepath.Ext(dirs.Database) != ".db" {
-		t.Fatalf("Database = %s", dirs.Database)
-	}
 	if want := filepath.Join(dirs.Texts, "b1"); dirs.TextDir("b1") != want {
 		t.Fatalf("TextDir = %s, want %s", dirs.TextDir("b1"), want)
 	}

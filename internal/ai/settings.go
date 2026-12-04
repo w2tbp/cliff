@@ -238,7 +238,7 @@ type settingsRepository struct {
 func (r *settingsRepository) findByUser(ctx context.Context, userID string) (settingsRow, bool, error) {
 	row := r.db.QueryRowContext(ctx, `
 		SELECT user_id, base_url, model, input_price, output_price, key_cipher, key_nonce, updated_at
-		FROM model_settings WHERE user_id = ?`, userID)
+		FROM model_settings WHERE user_id = $1`, userID)
 	var settings settingsRow
 	err := row.Scan(&settings.UserID, &settings.BaseURL, &settings.Model, &settings.InputPrice,
 		&settings.OutputPrice, &settings.Cipher, &settings.Nonce, &settings.UpdatedAt)
@@ -254,7 +254,7 @@ func (r *settingsRepository) findByUser(ctx context.Context, userID string) (set
 func (r *settingsRepository) upsert(ctx context.Context, row settingsRow) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO model_settings(user_id, base_url, model, input_price, output_price, key_cipher, key_nonce, updated_at)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT(user_id) DO UPDATE SET base_url = excluded.base_url, model = excluded.model,
 			input_price = excluded.input_price, output_price = excluded.output_price,
 			key_cipher = excluded.key_cipher, key_nonce = excluded.key_nonce, updated_at = excluded.updated_at`,
@@ -264,7 +264,7 @@ func (r *settingsRepository) upsert(ctx context.Context, row settingsRow) error 
 
 func (r *settingsRepository) clearKey(ctx context.Context, userID, updatedAt string) error {
 	_, err := r.db.ExecContext(ctx,
-		"UPDATE model_settings SET key_cipher = NULL, key_nonce = NULL, updated_at = ? WHERE user_id = ?",
+		"UPDATE model_settings SET key_cipher = NULL, key_nonce = NULL, updated_at = $1 WHERE user_id = $2",
 		updatedAt, userID)
 	return err
 }

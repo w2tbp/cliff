@@ -10,6 +10,7 @@ import (
 
 	"cliff/internal/httpx"
 	"cliff/internal/store"
+	"cliff/internal/testdb"
 )
 
 type testEnv struct {
@@ -23,7 +24,7 @@ type testEnv struct {
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "test.db"))
+	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +34,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		{"owner-b", "owner_b"},
 	} {
 		if _, err := db.Exec(
-			"INSERT INTO accounts(id, username, password_hash, created_at) VALUES(?, ?, 'hash', '2026-12-03T00:00:00Z')",
+			"INSERT INTO accounts(id, username, password_hash, created_at) VALUES($1, $2, 'hash', '2026-12-03T00:00:00Z')",
 			account.id, account.username); err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +105,7 @@ func TestBookStatusDerivation(t *testing.T) {
 	}
 	if _, err := env.db.Exec(`
 		INSERT INTO sources(id, book_id, filename, encoding, byte_size, char_count, content_sha, cleaned, split_at, imported_at)
-		VALUES('source-1', ?, 'a.txt', 'UTF-8', 10, 8, 'sha', 0, NULL, '2026-12-03T00:00:00Z')`,
+		VALUES('source-1', $1, 'a.txt', 'UTF-8', 10, 8, 'sha', FALSE, NULL, '2026-12-03T00:00:00Z')`,
 		book.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +115,7 @@ func TestBookStatusDerivation(t *testing.T) {
 	}
 	if _, err := env.db.Exec(`
 		INSERT INTO chapters(id, book_id, position, title, start_offset, end_offset, char_count, content_sha, confidence, abnormal)
-		VALUES('chapter-1', ?, 0, '第一章', 0, 10, 8, 'sha', 'high', '')`,
+		VALUES('chapter-1', $1, 0, '第一章', 0, 10, 8, 'sha', 'high', '')`,
 		book.ID); err != nil {
 		t.Fatal(err)
 	}

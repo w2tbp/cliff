@@ -11,6 +11,7 @@ import (
 type Config struct {
 	Addr                  string
 	DataDir               string
+	DatabaseURL           string
 	RegistrationOpen      bool
 	TransportEncryption   bool
 	AuthAttemptsPerWindow int
@@ -24,6 +25,7 @@ func FromEnv() Config {
 	return Config{
 		Addr:                  net.JoinHostPort(bind, port),
 		DataDir:               envOr("CLIFF_DATA_DIR", "./data"),
+		DatabaseURL:           os.Getenv("CLIFF_DATABASE_URL"),
 		RegistrationOpen:      envBool("CLIFF_REGISTRATION_OPEN", false),
 		TransportEncryption:   envBool("CLIFF_TRANSPORT_ENCRYPTION", true),
 		AuthAttemptsPerWindow: 10,

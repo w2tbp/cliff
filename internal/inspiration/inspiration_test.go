@@ -3,12 +3,12 @@ package inspiration
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"cliff/internal/httpx"
 	"cliff/internal/store"
+	"cliff/internal/testdb"
 )
 
 type testEnv struct {
@@ -20,8 +20,7 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
-	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "test.db"))
+	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +30,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		{"owner-b", "owner_b"},
 	} {
 		if _, err := db.Exec(
-			"INSERT INTO accounts(id, username, password_hash, created_at) VALUES(?, ?, 'hash', '2026-12-03T00:00:00Z')",
+			"INSERT INTO accounts(id, username, password_hash, created_at) VALUES($1, $2, 'hash', '2026-12-03T00:00:00Z')",
 			account.id, account.username); err != nil {
 			t.Fatal(err)
 		}
@@ -166,7 +165,7 @@ func TestListOrdersByUpdatedAtDesc(t *testing.T) {
 		third.ID:  "2026-12-02T00:00:00Z",
 	} {
 		if _, err := env.db.Exec(
-			"UPDATE inspirations SET updated_at = ? WHERE id = ?", timestamp, id); err != nil {
+			"UPDATE inspirations SET updated_at = $1 WHERE id = $2", timestamp, id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -187,7 +186,7 @@ func TestTagsReadFailureIsNotTreatedAsEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := env.db.Exec(
-		"UPDATE inspirations SET tags_json = 'not-json' WHERE id = ?", item.ID); err != nil {
+		"UPDATE inspirations SET tags_json = 'not-json' WHERE id = $1", item.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.svc.List(ctx, env.ownerA); err == nil {

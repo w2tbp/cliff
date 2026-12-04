@@ -40,7 +40,7 @@ func newID() string {
 }
 
 func (r *repository) listChapters(ctx context.Context, bookID string) ([]Chapter, error) {
-	rows, err := r.db.QueryContext(ctx, chapterSelect+" WHERE book_id = ? ORDER BY position", bookID)
+	rows, err := r.db.QueryContext(ctx, chapterSelect+" WHERE book_id = $1 ORDER BY position", bookID)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func (r *repository) listChapters(ctx context.Context, bookID string) ([]Chapter
 }
 
 func (r *repository) findChapter(ctx context.Context, bookID, chapterID string) (Chapter, bool, error) {
-	row := r.db.QueryRowContext(ctx, chapterSelect+" WHERE id = ? AND book_id = ?", chapterID, bookID)
+	row := r.db.QueryRowContext(ctx, chapterSelect+" WHERE id = $1 AND book_id = $2", chapterID, bookID)
 	var chapter Chapter
 	err := row.Scan(&chapter.ID, &chapter.BookID, &chapter.Position, &chapter.Title,
 		&chapter.StartOffset, &chapter.EndOffset, &chapter.CharCount, &chapter.ContentSHA,
@@ -77,25 +77,25 @@ func (r *repository) insertChapterTx(ctx context.Context, tx *sql.Tx, chapter Ch
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO chapters(id, book_id, position, title, start_offset, end_offset,
 			char_count, content_sha, confidence, abnormal)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		chapter.ID, chapter.BookID, chapter.Position, chapter.Title, chapter.StartOffset,
 		chapter.EndOffset, chapter.CharCount, chapter.ContentSHA, chapter.Confidence, chapter.Abnormal)
 	return err
 }
 
 func (r *repository) deleteAllChaptersTx(ctx context.Context, tx *sql.Tx, bookID string) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM chapters WHERE book_id = ?", bookID)
+	_, err := tx.ExecContext(ctx, "DELETE FROM chapters WHERE book_id = $1", bookID)
 	return err
 }
 
 func (r *repository) deleteChapterTx(ctx context.Context, tx *sql.Tx, chapterID string) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM chapters WHERE id = ?", chapterID)
+	_, err := tx.ExecContext(ctx, "DELETE FROM chapters WHERE id = $1", chapterID)
 	return err
 }
 
 func (r *repository) updateChapterTitle(ctx context.Context, bookID, chapterID, title string) error {
 	_, err := r.db.ExecContext(ctx,
-		"UPDATE chapters SET title = ?, confidence = 'manual' WHERE id = ? AND book_id = ?",
+		"UPDATE chapters SET title = $1, confidence = 'manual' WHERE id = $2 AND book_id = $3",
 		title, chapterID, bookID)
 	return err
 }
@@ -103,32 +103,32 @@ func (r *repository) updateChapterTitle(ctx context.Context, bookID, chapterID, 
 func (r *repository) updateChapterEndTx(ctx context.Context, tx *sql.Tx, chapterID string, end, charCount int,
 	contentSHA, abnormal string) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE chapters SET end_offset = ?, char_count = ?, content_sha = ?,
-			confidence = 'manual', abnormal = ? WHERE id = ?`,
+		UPDATE chapters SET end_offset = $1, char_count = $2, content_sha = $3,
+			confidence = 'manual', abnormal = $4 WHERE id = $5`,
 		end, charCount, contentSHA, abnormal, chapterID)
 	return err
 }
 
 func (r *repository) shiftChapterOffsetsTx(ctx context.Context, tx *sql.Tx, bookID string, delta, fromOffset int) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE chapters SET start_offset = start_offset - ?, end_offset = end_offset - ?
-		WHERE book_id = ? AND start_offset >= ?`, delta, delta, bookID, fromOffset)
+		UPDATE chapters SET start_offset = start_offset - $1, end_offset = end_offset - $2
+		WHERE book_id = $3 AND start_offset >= $4`, delta, delta, bookID, fromOffset)
 	return err
 }
 
 func (r *repository) negateChapterPositionsTx(ctx context.Context, tx *sql.Tx, bookID string) error {
-	_, err := tx.ExecContext(ctx, "UPDATE chapters SET position = -position - 1 WHERE book_id = ?", bookID)
+	_, err := tx.ExecContext(ctx, "UPDATE chapters SET position = -position - 1 WHERE book_id = $1", bookID)
 	return err
 }
 
 func (r *repository) setChapterPositionTx(ctx context.Context, tx *sql.Tx, bookID, chapterID string, position int) error {
-	_, err := tx.ExecContext(ctx, "UPDATE chapters SET position = ? WHERE id = ? AND book_id = ?",
+	_, err := tx.ExecContext(ctx, "UPDATE chapters SET position = $1 WHERE id = $2 AND book_id = $3",
 		position, chapterID, bookID)
 	return err
 }
 
 func (r *repository) setChapterOffsetsTx(ctx context.Context, tx *sql.Tx, chapterID string, start, end int) error {
-	_, err := tx.ExecContext(ctx, "UPDATE chapters SET start_offset = ?, end_offset = ? WHERE id = ?",
+	_, err := tx.ExecContext(ctx, "UPDATE chapters SET start_offset = $1, end_offset = $2 WHERE id = $3",
 		start, end, chapterID)
 	return err
 }
@@ -148,18 +148,18 @@ func (r *repository) renumberChaptersTx(ctx context.Context, tx *sql.Tx, bookID 
 
 func (r *repository) markCleanedTx(ctx context.Context, tx *sql.Tx, bookID string, charCount int, contentSHA string) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE sources SET cleaned = 1, split_at = NULL, char_count = ?, content_sha = ?
-		WHERE book_id = ?`, charCount, contentSHA, bookID)
+		UPDATE sources SET cleaned = TRUE, split_at = NULL, char_count = $1, content_sha = $2
+		WHERE book_id = $3`, charCount, contentSHA, bookID)
 	return err
 }
 
 func (r *repository) markSplitTx(ctx context.Context, tx *sql.Tx, bookID, at string) error {
-	_, err := tx.ExecContext(ctx, "UPDATE sources SET split_at = ? WHERE book_id = ?", at, bookID)
+	_, err := tx.ExecContext(ctx, "UPDATE sources SET split_at = $1 WHERE book_id = $2", at, bookID)
 	return err
 }
 
 func (r *repository) updateSourceStatsTx(ctx context.Context, tx *sql.Tx, bookID string, charCount int, contentSHA string) error {
-	_, err := tx.ExecContext(ctx, "UPDATE sources SET char_count = ?, content_sha = ? WHERE book_id = ?",
+	_, err := tx.ExecContext(ctx, "UPDATE sources SET char_count = $1, content_sha = $2 WHERE book_id = $3",
 		charCount, contentSHA, bookID)
 	return err
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
 
 	"cliff/internal/store"
@@ -24,6 +23,8 @@ type sessionRow struct {
 	ExpiresAt time.Time
 }
 
+const registrationLockKey = int64(0x726567697374) // "regist"
+
 type repository struct {
 	db *store.DB
 }
@@ -36,31 +37,42 @@ func (r *repository) countAccounts(ctx context.Context) (int, error) {
 
 func (r *repository) insertAccount(ctx context.Context, id, username, passwordHash string, createdAt time.Time) error {
 	_, err := r.db.ExecContext(ctx,
-		"INSERT INTO accounts(id, username, password_hash, created_at) VALUES(?, ?, ?, ?)",
+		"INSERT INTO accounts(id, username, password_hash, created_at) VALUES($1, $2, $3, $4)",
 		id, username, passwordHash, formatTime(createdAt))
 	return err
 }
 
-// insertFirstAccount 用单条语句保证"首个账号"判定与插入原子，避免并发注册绕过闸门。
+// insertFirstAccount 在事务内用咨询锁串行化"首个账号"判定，避免并发注册绕过闸门。
 func (r *repository) insertFirstAccount(ctx context.Context, id, username, passwordHash string, createdAt time.Time) (bool, error) {
-	result, err := r.db.ExecContext(ctx, `
-		INSERT INTO accounts(id, username, password_hash, created_at)
-		SELECT ?, ?, ?, ?
-		WHERE NOT EXISTS (SELECT 1 FROM accounts)`,
-		id, username, passwordHash, formatTime(createdAt))
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
-	affected, err := result.RowsAffected()
-	if err != nil {
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", registrationLockKey); err != nil {
 		return false, err
 	}
-	return affected > 0, nil
+	var count int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM accounts").Scan(&count); err != nil {
+		return false, err
+	}
+	if count > 0 {
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx,
+		"INSERT INTO accounts(id, username, password_hash, created_at) VALUES($1, $2, $3, $4)",
+		id, username, passwordHash, formatTime(createdAt)); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (r *repository) findAccountByUsername(ctx context.Context, username string) (accountRow, bool, error) {
 	row := r.db.QueryRowContext(ctx,
-		"SELECT id, username, password_hash FROM accounts WHERE username = ?", username)
+		"SELECT id, username, password_hash FROM accounts WHERE lower(username) = lower($1)", username)
 	var account accountRow
 	if err := row.Scan(&account.ID, &account.Username, &account.PasswordHash); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -74,7 +86,7 @@ func (r *repository) findAccountByUsername(ctx context.Context, username string)
 func (r *repository) insertSession(ctx context.Context, id string, accountID *string, csrfToken string, createdAt, expiresAt time.Time) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO sessions(id, account_id, csrf_token, created_at, expires_at)
-		VALUES(?, ?, ?, ?, ?)`,
+		VALUES($1, $2, $3, $4, $5)`,
 		id, accountID, csrfToken, formatTime(createdAt), formatTime(expiresAt))
 	return err
 }
@@ -84,7 +96,7 @@ func (r *repository) findSession(ctx context.Context, id string) (sessionRow, bo
 		SELECT s.id, s.account_id, s.csrf_token, s.expires_at, COALESCE(a.username, '')
 		FROM sessions s
 		LEFT JOIN accounts a ON a.id = s.account_id
-		WHERE s.id = ?`, id)
+		WHERE s.id = $1`, id)
 	var session sessionRow
 	var accountID sql.NullString
 	var expiresAt string
@@ -107,19 +119,15 @@ func (r *repository) findSession(ctx context.Context, id string) (sessionRow, bo
 }
 
 func (r *repository) deleteSession(ctx context.Context, id string) error {
-	_, err := r.db.ExecContext(ctx, "DELETE FROM sessions WHERE id = ?", id)
+	_, err := r.db.ExecContext(ctx, "DELETE FROM sessions WHERE id = $1", id)
 	return err
 }
 
 func (r *repository) deleteExpiredSessions(ctx context.Context, now time.Time) error {
-	_, err := r.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", formatTime(now))
+	_, err := r.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= $1", formatTime(now))
 	return err
 }
 
 func formatTime(value time.Time) string {
 	return value.UTC().Format(time.RFC3339)
-}
-
-func isUniqueViolation(err error) bool {
-	return err != nil && strings.Contains(strings.ToUpper(err.Error()), "UNIQUE CONSTRAINT")
 }

@@ -28,19 +28,17 @@ type repository struct {
 func (r *repository) findByBook(ctx context.Context, bookID string) (sourceRow, bool, error) {
 	row := r.db.QueryRowContext(ctx, `
 		SELECT id, book_id, filename, encoding, byte_size, char_count, content_sha, cleaned, split_at, imported_at
-		FROM sources WHERE book_id = ?`, bookID)
+		FROM sources WHERE book_id = $1`, bookID)
 	var source sourceRow
-	var cleaned int
 	var splitAt sql.NullString
 	err := row.Scan(&source.ID, &source.BookID, &source.Filename, &source.Encoding, &source.ByteSize,
-		&source.CharCount, &source.ContentSHA, &cleaned, &splitAt, &source.ImportedAt)
+		&source.CharCount, &source.ContentSHA, &source.Cleaned, &splitAt, &source.ImportedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return sourceRow{}, false, nil
 		}
 		return sourceRow{}, false, err
 	}
-	source.Cleaned = cleaned == 1
 	if splitAt.Valid {
 		value := splitAt.String
 		source.SplitAt = &value
@@ -51,9 +49,9 @@ func (r *repository) findByBook(ctx context.Context, bookID string) (sourceRow, 
 func (r *repository) insert(ctx context.Context, source sourceRow) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO sources(id, book_id, filename, encoding, byte_size, char_count, content_sha, cleaned, split_at, imported_at)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		source.ID, source.BookID, source.Filename, source.Encoding, source.ByteSize, source.CharCount,
-		source.ContentSHA, boolToInt(source.Cleaned), source.SplitAt, source.ImportedAt)
+		source.ContentSHA, source.Cleaned, source.SplitAt, source.ImportedAt)
 	return err
 }
 
@@ -64,25 +62,18 @@ func (r *repository) replace(ctx context.Context, source sourceRow) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM chapters WHERE book_id = ?", source.BookID); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM chapters WHERE book_id = $1", source.BookID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM sources WHERE book_id = ?", source.BookID); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sources WHERE book_id = $1", source.BookID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO sources(id, book_id, filename, encoding, byte_size, char_count, content_sha, cleaned, split_at, imported_at)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		source.ID, source.BookID, source.Filename, source.Encoding, source.ByteSize, source.CharCount,
-		source.ContentSHA, boolToInt(source.Cleaned), source.SplitAt, source.ImportedAt); err != nil {
+		source.ContentSHA, source.Cleaned, source.SplitAt, source.ImportedAt); err != nil {
 		return err
 	}
 	return tx.Commit()
-}
-
-func boolToInt(value bool) int {
-	if value {
-		return 1
-	}
-	return 0
 }

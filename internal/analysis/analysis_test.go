@@ -19,6 +19,7 @@ import (
 	"cliff/internal/httpx"
 	"cliff/internal/manuscript"
 	"cliff/internal/store"
+	"cliff/internal/testdb"
 )
 
 type fakeAI struct {
@@ -82,7 +83,7 @@ type testEnv struct {
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "cliff.db"))
+	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +128,7 @@ func (e *testEnv) seed(text string, spans []chapterSpan) []string {
 		if _, err := e.db.Exec(`
 			INSERT INTO chapters(id, book_id, position, title, start_offset, end_offset,
 				char_count, content_sha, confidence, abnormal)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'manual', '')`,
+			VALUES($1, $2, $3, $4, $5, $6, $7, $8, 'manual', '')`,
 			id, e.bookID, index+1, span.title, span.start, span.end,
 			utf8.RuneCountInString(content), hex.EncodeToString(sum[:])); err != nil {
 			e.t.Fatal(err)

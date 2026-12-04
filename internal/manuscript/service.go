@@ -109,7 +109,7 @@ func (s *Service) Import(ctx context.Context, bookID, filename string, data []by
 		err = s.repo.insert(ctx, source)
 	}
 	if err != nil {
-		if strings.Contains(strings.ToUpper(err.Error()), "UNIQUE CONSTRAINT") {
+		if store.IsUniqueViolation(err) {
 			return SourceView{}, httpx.Conflict("IMPORT_EXISTS", "已导入过原文，确认替换后才能重新导入")
 		}
 		return SourceView{}, err

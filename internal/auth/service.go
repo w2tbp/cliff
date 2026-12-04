@@ -94,7 +94,7 @@ func (s *Service) Register(ctx context.Context, username, password string) (Acco
 		}
 	}
 	if err != nil {
-		if isUniqueViolation(err) {
+		if store.IsUniqueViolation(err) {
 			return Account{}, httpx.Conflict("USERNAME_EXISTS", "该用户名已被使用")
 		}
 		return Account{}, err

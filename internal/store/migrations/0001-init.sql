@@ -1,9 +1,11 @@
 CREATE TABLE accounts (
   id            TEXT PRIMARY KEY,
-  username      TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  username      TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   created_at    TEXT NOT NULL
 );
+
+CREATE UNIQUE INDEX idx_accounts_username_lower ON accounts (lower(username));
 
 CREATE TABLE sessions (
   id         TEXT PRIMARY KEY,

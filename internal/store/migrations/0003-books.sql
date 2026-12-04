@@ -16,7 +16,7 @@ CREATE TABLE sources (
   byte_size   INTEGER NOT NULL,
   char_count  INTEGER NOT NULL,
   content_sha TEXT NOT NULL,
-  cleaned     INTEGER NOT NULL DEFAULT 0,
+  cleaned     BOOLEAN NOT NULL DEFAULT FALSE,
   split_at    TEXT,
   imported_at TEXT NOT NULL
 );

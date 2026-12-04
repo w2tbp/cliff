@@ -45,7 +45,7 @@ func usage() {
 	fmt.Fprint(os.Stderr, `用法: cliff <命令> [参数]
 
 命令:
-  serve     启动服务（-addr、-data-dir 覆盖环境变量）
+  serve     启动服务（-addr、-data-dir、-database-url 覆盖环境变量）
   backup    备份数据目录（尚未实现）
   restore   恢复备份（尚未实现）
   version   打印版本
@@ -56,6 +56,7 @@ func serve(version string, args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	dataDir := fs.String("data-dir", "", "数据目录（默认 CLIFF_DATA_DIR 或 ./data）")
 	addr := fs.String("addr", "", "监听地址（默认 CLIFF_BIND_ADDRESS:SERVER_PORT）")
+	databaseURL := fs.String("database-url", "", "PostgreSQL 连接串（默认 CLIFF_DATABASE_URL）")
 	_ = fs.Parse(args)
 
 	cfg := config.FromEnv()
@@ -64,6 +65,9 @@ func serve(version string, args []string) {
 	}
 	if *addr != "" {
 		cfg.Addr = *addr
+	}
+	if *databaseURL != "" {
+		cfg.DatabaseURL = *databaseURL
 	}
 
 	dirs, err := appdir.Resolve(cfg.DataDir)
@@ -74,7 +78,7 @@ func serve(version string, args []string) {
 	defer closeLog()
 	logger.Printf("cliff %s 启动，数据目录 %s", version, dirs.Root)
 
-	db, err := store.Open(dirs.Database)
+	db, err := store.Open(cfg.DatabaseURL)
 	if err != nil {
 		logger.Fatalf("打开数据库失败: %v", err)
 	}
