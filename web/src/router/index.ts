@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import AuthView from "../modules/auth/AuthView.vue";
+import InspirationView from "../modules/inspiration/InspirationView.vue";
 import LibraryView from "../modules/library/LibraryView.vue";
 import WorkspaceView from "../modules/workspace/WorkspaceView.vue";
 
@@ -14,6 +15,11 @@ export const router = createRouter({
       meta: { public: true },
     },
     { path: "/", name: "library", component: LibraryView },
+    {
+      path: "/inspirations",
+      name: "inspirations",
+      component: InspirationView,
+    },
     {
       path: "/books/:bookId",
       name: "workspace",

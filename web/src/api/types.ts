@@ -11,6 +11,14 @@ export interface Book {
   status: "empty" | "imported" | "ready";
 }
 
+export interface Inspiration {
+  id: string;
+  content: string;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SourceView {
   id: string;
   bookId: string;

@@ -44,6 +44,8 @@ async function logout() {
           <span class="private-label">私有工作空间</span
           ><template v-if="auth.authenticated"
             ><span class="username">{{ auth.account?.username }}</span
+            ><RouterLink class="text-button topbar-link" :to="{ name: 'inspirations' }"
+              >灵感碎片</RouterLink
             ><button
               class="text-button"
               :disabled="auth.busy"
