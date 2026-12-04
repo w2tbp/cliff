@@ -1,4 +1,4 @@
-// cliff — 拆书工作台。命令在 internal/cli；这里只是二进制的起点。
+// cliff — 创作工作台。命令在 internal/cli；这里只是二进制的起点。
 package main
 
 import "cliff/internal/cli"

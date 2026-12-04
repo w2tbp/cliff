@@ -3,6 +3,11 @@ export interface Account {
   username: string;
 }
 
+export interface HealthStatus {
+  status: string;
+  version: string;
+}
+
 export interface Book {
   id: string;
   title: string;

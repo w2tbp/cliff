@@ -157,37 +157,15 @@ dialog h2 {
   .workspace {
     padding: 35px 30px 20px;
   }
-  .brand-sub {
-    display: none;
-  }
   .book-cover {
     height: 230px;
   }
 }
 @media (max-width: 720px) {
-  .topbar {
-    height: 70px;
-    padding: 0 22px;
-  }
-  .topbar-right {
-    gap: 13px;
-  }
-  .edition,
-  .private-label {
-    display: none;
-  }
-  .brand {
-    font-size: 20px;
-  }
-  .brand-mark {
-    width: 31px;
-    height: 35px;
-    font-size: 25px;
-  }
   .auth-layout {
     display: block;
     padding: 20px;
-    min-height: calc(100vh - 70px);
+    min-height: 100vh;
   }
   .auth-story {
     min-height: auto;
@@ -278,9 +256,6 @@ dialog h2 {
   .workspace-footer {
     font-size: 8px;
     letter-spacing: 0;
-  }
-  .username {
-    max-width: 85px;
   }
   dialog {
     padding: 24px;

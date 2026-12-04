@@ -3,6 +3,7 @@ import { useAuthStore } from "../stores/auth";
 import AuthView from "../modules/auth/AuthView.vue";
 import InspirationView from "../modules/inspiration/InspirationView.vue";
 import LibraryView from "../modules/library/LibraryView.vue";
+import SettingsView from "../modules/settings/SettingsView.vue";
 import WorkspaceView from "../modules/workspace/WorkspaceView.vue";
 
 export const router = createRouter({
@@ -19,6 +20,11 @@ export const router = createRouter({
       path: "/inspirations",
       name: "inspirations",
       component: InspirationView,
+    },
+    {
+      path: "/settings",
+      name: "settings",
+      component: SettingsView,
     },
     {
       path: "/books/:bookId",

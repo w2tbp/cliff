@@ -1,5 +1,5 @@
 .auth-layout {
-  min-height: calc(100vh - 68px);
+  min-height: 100vh;
   display: grid;
   grid-template-columns: 1fr 1fr;
   padding: 28px;

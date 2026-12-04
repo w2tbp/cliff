@@ -1,10 +1,5 @@
 /* 灵感碎片：快速记录、标签筛选与卡片堆 */
 
-.topbar-link.router-link-active {
-  color: var(--pine);
-  font-weight: 600;
-}
-
 .inspiration-capture {
   position: relative;
   margin-top: 30px;

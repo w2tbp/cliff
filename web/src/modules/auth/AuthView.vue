@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { NButton, NInput } from "naive-ui";
 import { useRouter } from "vue-router";
 import { ApiError } from "../../api";
+import AppVersion from "../../components/AppVersion.vue";
 import { useAuthStore } from "../../stores/auth";
 
 const auth = useAuthStore();
@@ -52,10 +53,10 @@ async function retry() {
 <template>
   <main class="auth-layout">
     <section class="auth-story">
-      <p class="eyebrow light">READ BEYOND THE STORY</p>
-      <h1>读懂故事，<br />也读懂<span>写法。</span></h1>
+      <p class="eyebrow light">READ, DECONSTRUCT, CREATE</p>
+      <h1>把故事拆开，<br />把灵感<span>留下。</span></h1>
       <p class="story-intro">
-        不止记住一本书讲了什么。<br />把阅读里的发现，留给下一次创作。
+        拆书是方法，创作才是目的。<br />先做个垃圾出来，别想着一次成功
       </p>
       <div class="book-drawing" aria-hidden="true">
         <div class="draw-page left-page"><i></i><i></i><i></i><i></i></div>
@@ -64,18 +65,18 @@ async function retry() {
         </div>
       </div>
       <div class="story-footer">
-        <span>你的原文 · 场景拆解 · 故事板</span><span>01 / 起点</span>
+        <span>拆书 · 灵感碎片 · 系统配置</span><span>01 / 起点</span>
       </div>
     </section>
     <section class="auth-form-panel">
       <div class="auth-form-content">
         <p class="eyebrow">WELCOME TO CLIFF</p>
-        <h2>{{ mode === "register" ? "建立你的工作空间" : "回到你的书库" }}</h2>
+        <h2>{{ mode === "register" ? "建立你的创作工作台" : "回到你的创作工作台" }}</h2>
         <p class="muted form-intro">
           {{
             mode === "register"
-              ? "创建账号，从第一本值得拆解的书开始。"
-              : "登录后，继续拆解属于你的故事结构。"
+              ? "创建账号，从一次拆书或一条灵感开始。"
+              : "登录后，继续拆书，也继续攒下灵感。"
           }}
         </p>
         <form class="stack" @submit.prevent="authenticate">
@@ -133,7 +134,7 @@ async function retry() {
                 ? "正在处理…"
                 : mode === "register"
                   ? "创建账号并进入"
-                  : "登录工作空间"
+                  : "登录创作工作台"
             }}
           </NButton>
         </form>
@@ -149,6 +150,7 @@ async function retry() {
         <div class="auth-footnote">
           <span class="small-rule"></span>内容私有保存，不设公开分享入口
         </div>
+        <div class="auth-version"><AppVersion /></div>
         <button
           v-if="error || auth.error"
           class="text-button retry-button"
