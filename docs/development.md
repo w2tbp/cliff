@@ -34,9 +34,25 @@ export CLIFF_TEST_DATABASE_URL='postgres://cliff:change-me@127.0.0.1:5432/cliff_
 ```
 
 - 本机 peer 认证也可用 Unix socket：`postgres:///cliff_test?host=/var/run/postgresql`（需角色与 OS 用户同名）。
-- `store.Open` 启动时自动建 `schema_migrations` 并应用 0001–0008，无需手工建表。
+- `store.Open` 启动时自动建 `schema_migrations` 并应用 0001–0009，无需手工建表。
 - 测试按测试创建独立 schema 并 `DROP SCHEMA ... CASCADE`，同一测试库可重复运行；账号需能建 schema。
 - 数据库连接串只通过 `CLIFF_DATABASE_URL` / `CLIFF_TEST_DATABASE_URL` 或 `-database-url` 传入，不要提交到仓库；启动日志会对密码脱敏。
+
+## 备份与恢复
+
+备份依赖外部 PostgreSQL 客户端工具：`pg_dump` / `pg_restore` 必须已安装，且版本不低于数据库服务器（PostgreSQL 14+）；工具不在 cliff 二进制内。找不到工具时会直接报「未找到 pg_dump…」并退出。
+
+```bash
+# 一体化备份：PostgreSQL 自定义格式转储 + private/model.key + manifest，tar.gz 打包
+./cliff backup -o /secure/backups/cliff-$(date +%F).tar.gz
+
+# 恢复：先停服；目标库为空可直接恢复，非空必须 --force
+./cliff restore /secure/backups/cliff-2026-12-06.tar.gz --force
+```
+
+- 备份归档含数据库（全部用户内容）与模型主密钥，属于敏感数据，必须加密存储并限制访问权限；日志默认不进入归档。
+- 恢复会先校验 manifest 的格式版本、文件清单、大小与 SHA-256，再检查服务锁与目标库是否为空；恢复后核对 `schema_migrations` 与归档记录一致，`model.key` 以 0600 落盘。
+- 数据目录只有 `private/model.key` 与 `logs/`。
 
 ## 本地运行与调试
 

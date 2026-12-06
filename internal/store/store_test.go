@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -24,8 +26,8 @@ func TestMigrateRecordsVersions(t *testing.T) {
 		Scan(&count, &maxVersion); err != nil {
 		t.Fatal(err)
 	}
-	if count != 8 || maxVersion != 8 {
-		t.Fatalf("migrations count=%d max=%d, want 8/8", count, maxVersion)
+	if count != 9 || maxVersion != 9 {
+		t.Fatalf("migrations count=%d max=%d, want 9/9", count, maxVersion)
 	}
 	var empty int
 	if err := db.QueryRow("SELECT COUNT(*) FROM schema_migrations WHERE checksum = '' OR applied_at IS NULL").
@@ -91,6 +93,23 @@ func TestReopenIsIdempotent(t *testing.T) {
 		}
 		db.Close()
 	}
+}
+
+func TestServiceLockReleases(t *testing.T) {
+	db := openTest(t)
+	release, err := AcquireServiceLock(context.Background(), db.DB)
+	if err != nil {
+		t.Fatalf("首次获取服务锁: %v", err)
+	}
+	if _, err := AcquireServiceLock(context.Background(), db.DB); !errors.Is(err, ErrServiceRunning) {
+		t.Fatalf("第二个实例应被拒绝，err = %v", err)
+	}
+	release()
+	release, err = AcquireServiceLock(context.Background(), db.DB)
+	if err != nil {
+		t.Fatalf("释放后应能重新获取服务锁: %v", err)
+	}
+	release()
 }
 
 func TestChecksumMismatchRejected(t *testing.T) {

@@ -5,7 +5,7 @@
 ## 1. 项目与现状
 
 - 项目：Cliff · 创作工作台——面向创作者的私有 Web 工作台，slogan「先做个垃圾出来，别想着一次成功」。拆书是功能模块与主线：导入原著 → 清洗切章 → 场景化 AI 拆解 → 故事板（**拆书主线唯一交付物**）；灵感碎片（堆肥堆）与系统配置为并列入口。2026-12-03 范围收缩：全书报告与导出、人物/伏笔知识库、全文搜索、独立章节分析页、模型切章建议砍出本期；灵感碎片（堆肥堆）已于 2026-12-04 作为独立模块落地，大纲生成为后续模块。
-- 当前阶段：**Go 全栈重写完成**（2026-12-03 启动，决策见 PRD）。形态：单 Go 二进制 + 内嵌 Vue SPA + 外部 PostgreSQL；旧 Java 后端与旧前端已删除，`backup`/`restore` 子命令仍为占位。
+- 当前阶段：**Go 全栈重写完成**（2026-12-03 启动，决策见 PRD）。形态：单 Go 二进制 + 内嵌 Vue SPA + 外部 PostgreSQL；旧 Java 后端与旧前端已删除；原文与工作文本已入库，`backup`/`restore` 为可用的一体化备份恢复命令。
 - 版本号：唯一来源为 `main.version`（`make build` 用 `git describe` 注入），经 `GET /api/v1/health` 的 `version` 字段暴露；前端统一由 `AppVersion` 读取展示，禁止硬编码。
 - 产品原则：AI 辅助而非代替用户判断；所有 AI 生成内容可编辑、可追溯（保留原文证据与 raw_response）；用户数据私有、可彻底删除；成本受控（BYOK、预算、确定性聚合优先）。
 - 功能路线：拆书闭环（导入 → 清洗切章 → 场景分析 → 故事板）为主线；灵感碎片（堆肥堆）已作为独立模块落地；大纲生成是后续拓展模块，需求未确认前不做设计、不写代码。
@@ -15,7 +15,7 @@
 - 后端：Go 1.26+；HTTP 用 stdlib `net/http`（不引入 Web 框架）；PostgreSQL 用 `github.com/jackc/pgx/v5` stdlib（纯 Go，无 CGO）+ 自写嵌入式迁移（`schema_migrations` 版本 + 校验和 + advisory lock）；Argon2id 与 HKDF 用 `golang.org/x/crypto`；编码识别用 `golang.org/x/text`。
 - 前端：Vue 3 + TypeScript + Vite + Vue Router + Pinia + Axios；UI 用 Naive UI，但仅限表单/对话框/表格/标签/消息，必须经主题覆盖保留暖色纸张风格。
 - AI：DeepSeek BYOK，统一走 DeepSeekClient + EndpointGuard（见 [docs/subsystems/ai.md](docs/subsystems/ai.md) 与 [docs/ai-workflow.md](docs/ai-workflow.md)）。
-- 部署：单二进制 + 外部 PostgreSQL + systemd；数据库连接串只从 `CLIFF_DATABASE_URL` / `-database-url` 读取，禁止写入日志；备份/恢复为内置子命令（当前占位，设计为 pg_dump/pg_restore）。
+- 部署：单二进制 + 外部 PostgreSQL + systemd；数据库连接串只从 `CLIFF_DATABASE_URL` / `-database-url` 读取，禁止写入日志；备份/恢复为内置子命令（外部 `pg_dump -Fc` / `pg_restore`，工具版本不低于数据库服务器版本）。
 - **新增第三方依赖必须先说明理由并获确认**；生产机资源有限（2 核 4 线程），拒绝重依赖。
 
 ## 3. 代码结构
@@ -24,6 +24,7 @@
 main.go            # 二进制入口（thin：只调 internal/cli）
 internal/cli       # 子命令：serve / backup / restore / version
 internal/<domain>  # auth book manuscript ai analysis storyboard inspiration
+internal/backup    # 一体化备份/恢复（pg_dump、manifest、model.key）
 internal/appdir    # 数据目录唯一决策点
 internal/applog    # 文件日志 + 轮转
 internal/store     # PostgreSQL 连接、嵌入式迁移
@@ -90,7 +91,7 @@ docs/              # 需求（PRD）与工程契约（subsystems）
 1. **DeepSeek Key 保密**：真实 Key 只在用户环境变量 DS_CLIFF；不得打印、落盘、入日志、入 git；验证只报告长度/前缀。
 2. **敏感信息保护**：密码 Argon2id、会话 HttpOnly Cookie、Key 加密存储只回显掩码；任何接口不得回显密码/Key。登录、注册与模型设置的请求体默认使用 X25519 + AES-256-GCM 应用层加密（`cliff.transport-encryption`，默认开启；`CLIFF_TRANSPORT_ENCRYPTION=false` 仅供本地调试）。默认部署允许内网明文（2026-11-29 用户决策），禁止将服务直接暴露公网明文，公网须自行配置 TLS。
 3. SSRF：模型 baseUrl 必须过 EndpointGuard（禁内网/回环/非 http(s)、禁重定向）。
-4. 用户原文只存私有数据目录，业务与分析数据存 PostgreSQL；两者都不进静态资源、不进日志。
+4. 用户原文与工作文本只存 PostgreSQL（`source_texts`），业务与分析数据同样在 PostgreSQL；数据目录只保留 `private/model.key` 与日志，两者都不进静态资源、不进日志。备份归档含数据库与模型密钥，必须加密存储。
 5. 越权防护：书籍接口先 `books.Get(ownerId, bookId)`。
 
 ### Git 约定

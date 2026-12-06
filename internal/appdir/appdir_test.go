@@ -12,12 +12,9 @@ func TestResolveCreatesLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{dirs.Root, dirs.Private, dirs.Texts, dirs.Logs} {
+	for _, d := range []string{dirs.Root, dirs.Private, dirs.Logs} {
 		if st, err := os.Stat(d); err != nil || !st.IsDir() {
 			t.Fatalf("目录未创建: %s", d)
 		}
-	}
-	if want := filepath.Join(dirs.Texts, "b1"); dirs.TextDir("b1") != want {
-		t.Fatalf("TextDir = %s, want %s", dirs.TextDir("b1"), want)
 	}
 }

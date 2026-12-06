@@ -89,7 +89,7 @@ func (s *Service) CleaningPreview(ctx context.Context, bookID string) (CleaningP
 	if _, err := s.requireSource(ctx, bookID); err != nil {
 		return CleaningPreview{}, err
 	}
-	text, err := s.workingText(bookID)
+	text, err := s.workingText(ctx, bookID)
 	if err != nil {
 		return CleaningPreview{}, err
 	}
@@ -101,7 +101,7 @@ func (s *Service) CleaningApply(ctx context.Context, bookID string, lines []int)
 	if err != nil {
 		return 0, SourceView{}, err
 	}
-	text, err := s.workingText(bookID)
+	text, err := s.workingText(ctx, bookID)
 	if err != nil {
 		return 0, SourceView{}, err
 	}
@@ -149,8 +149,8 @@ func (s *Service) CleaningApply(ctx context.Context, bookID string, lines []int)
 	if err := s.repo.markCleanedTx(ctx, tx, bookID, charCount, sha); err != nil {
 		return 0, SourceView{}, err
 	}
-	if err := s.texts.writeWorking(bookID, cleaned); err != nil {
-		return 0, SourceView{}, httpx.New(500, "TEXT_WRITE_FAILED", "原文文件写入失败")
+	if err := s.texts.updateWorkingTx(ctx, tx, bookID, []byte(cleaned), nowStamp()); err != nil {
+		return 0, SourceView{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, SourceView{}, err
@@ -174,10 +174,10 @@ func (s *Service) requireSource(ctx context.Context, bookID string) (sourceRow, 
 	return source, nil
 }
 
-func (s *Service) workingText(bookID string) (string, error) {
-	data, err := s.texts.readWorking(bookID)
+func (s *Service) workingText(ctx context.Context, bookID string) (string, error) {
+	data, err := s.texts.readWorking(ctx, bookID)
 	if err != nil {
-		return "", httpx.New(500, "TEXT_UNREADABLE", "原文文件读取失败")
+		return "", err
 	}
 	return string(data), nil
 }

@@ -2,11 +2,10 @@
 //
 // 数据目录默认 ./data（可被 CLIFF_DATA_DIR 或 -data-dir 覆盖）：
 //
-//	<root>/private/texts/…     原文与工作文本
 //	<root>/private/model.key   模型 Key 加密主密钥（0600）
 //	<root>/logs/app.log        运行日志
 //
-// 业务数据存放在 PostgreSQL，不在数据目录内。
+// 原文、工作文本与业务数据存放在 PostgreSQL，数据目录不保存书籍文本。
 package appdir
 
 import (
@@ -17,7 +16,6 @@ import (
 type Dirs struct {
 	Root    string
 	Private string
-	Texts   string
 	Logs    string
 }
 
@@ -29,18 +27,12 @@ func Resolve(dataDir string) (Dirs, error) {
 	dirs := Dirs{
 		Root:    root,
 		Private: filepath.Join(root, "private"),
-		Texts:   filepath.Join(root, "private", "texts"),
 		Logs:    filepath.Join(root, "logs"),
 	}
-	for _, d := range []string{dirs.Root, dirs.Private, dirs.Texts, dirs.Logs} {
+	for _, d := range []string{dirs.Root, dirs.Private, dirs.Logs} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return Dirs{}, err
 		}
 	}
 	return dirs, nil
-}
-
-// TextDir 是某本书的原文目录（original.bin / working.txt）。
-func (d Dirs) TextDir(bookID string) string {
-	return filepath.Join(d.Texts, bookID)
 }

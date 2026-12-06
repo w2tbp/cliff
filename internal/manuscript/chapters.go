@@ -173,14 +173,11 @@ func (s *Service) ChapterContent(ctx context.Context, bookID, chapterID string) 
 	if err != nil {
 		return ChapterContent{}, err
 	}
-	text, err := s.workingText(bookID)
+	content, _, err := s.texts.readWorkingRange(ctx, bookID, chapter.StartOffset, chapter.EndOffset)
 	if err != nil {
 		return ChapterContent{}, err
 	}
-	if err := validateChapterRange(chapter, text); err != nil {
-		return ChapterContent{}, err
-	}
-	return ChapterContent{Chapter: chapter, Content: text[chapter.StartOffset:chapter.EndOffset]}, nil
+	return ChapterContent{Chapter: chapter, Content: string(content)}, nil
 }
 
 func (s *Service) RenameChapter(ctx context.Context, bookID, chapterID, title string) (Chapter, error) {
@@ -220,7 +217,7 @@ func (s *Service) MergeChapters(ctx context.Context, bookID string, ids []string
 			return nil, httpx.BadRequest("NOT_ADJACENT", "只能合并顺序相邻的章节")
 		}
 	}
-	text, err := s.workingText(bookID)
+	text, err := s.workingText(ctx, bookID)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +261,7 @@ func (s *Service) SplitChapter(ctx context.Context, bookID, chapterID string, of
 	if err != nil {
 		return nil, err
 	}
-	text, err := s.workingText(bookID)
+	text, err := s.workingText(ctx, bookID)
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +329,7 @@ func (s *Service) DeleteChapter(ctx context.Context, bookID, chapterID string) (
 	if err != nil {
 		return nil, err
 	}
-	text, err := s.workingText(bookID)
+	text, err := s.workingText(ctx, bookID)
 	if err != nil {
 		return nil, err
 	}
@@ -357,8 +354,8 @@ func (s *Service) DeleteChapter(ctx context.Context, bookID, chapterID string) (
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err := s.texts.writeWorking(bookID, updated); err != nil {
-		return nil, httpx.New(500, "TEXT_WRITE_FAILED", "原文文件写入失败")
+	if err := s.texts.updateWorkingTx(ctx, tx, bookID, []byte(updated), nowStamp()); err != nil {
+		return nil, err
 	}
 	if err := s.repo.deleteChapterTx(ctx, tx, chapter.ID); err != nil {
 		return nil, err
@@ -398,7 +395,7 @@ func (s *Service) ReorderChapters(ctx context.Context, bookID string, ids []stri
 		}
 		ordered = append(ordered, chapter)
 	}
-	text, err := s.workingText(bookID)
+	text, err := s.workingText(ctx, bookID)
 	if err != nil {
 		return nil, err
 	}
@@ -448,8 +445,8 @@ func (s *Service) ReorderChapters(ctx context.Context, bookID string, ids []stri
 		sha256Hex(moved.String())); err != nil {
 		return nil, err
 	}
-	if err := s.texts.writeWorking(bookID, moved.String()); err != nil {
-		return nil, httpx.New(500, "TEXT_WRITE_FAILED", "原文文件写入失败")
+	if err := s.texts.updateWorkingTx(ctx, tx, bookID, []byte(moved.String()), nowStamp()); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
