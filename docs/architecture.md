@@ -13,7 +13,7 @@
 cliff 二进制（internal/server 路由组装；版本经 /api/v1/health 暴露）
    ├── 域包：auth / book / manuscript / ai / analysis / storyboard
    ├── 基础设施：store（PostgreSQL+迁移）/ httpx（信封错误）/ appdir / applog / webui / config
-   ├── private/（导入原文、模型主密钥）
+   ├── private/（模型主密钥）
    └── DeepSeekClient → 用户 BYOK 端点（经 EndpointGuard，直连官方 API）
 ```
 
@@ -27,7 +27,8 @@ cliff 二进制（internal/server 路由组装；版本经 /api/v1/health 暴露
 | config | 环境变量与默认值 | [development.md](development.md) |
 | appdir | 数据目录唯一决策点 | [storage.md](subsystems/storage.md) |
 | applog | 文件日志 + 5MiB 轮转 | [ops.md](subsystems/ops.md) |
-| store | PostgreSQL 连接、连接池、嵌入式迁移 | [storage.md](subsystems/storage.md) |
+| store | PostgreSQL 连接、连接池、嵌入式迁移、服务单实例锁 | [storage.md](subsystems/storage.md) |
+| backup | 一体化备份/恢复（pg_dump、manifest、model.key） | [ops.md](subsystems/ops.md) |
 | httpx | 响应信封、业务错误 | [web-shell.md](subsystems/web-shell.md) |
 | server | 路由组装、静态资源、SPA 回退 | [web-shell.md](subsystems/web-shell.md) |
 | webui | 内嵌前端产物 | [web-shell.md](subsystems/web-shell.md) |
@@ -50,12 +51,12 @@ cliff 二进制（internal/server 路由组装；版本经 /api/v1/health 暴露
 
 ## 核心数据流
 
-1. **导入**：上载字节 → 编码识别（UTF-8/GBK/GB18030）/ EPUB 解析 → 规范 UTF-8 工作文本；原始字节存 `private/texts/<bookId>/original.bin`，工作文本存 `working.txt`；sources 记录元数据与 sha。
-2. **清洗**：规则预览 → 用户确认 → 重写 working.txt；**apply 删除全部 chapters 并置 split_at=NULL**（分析记录保留为未关联，界面可重新切章重跑）。
-3. **切章**：规则引擎产出 chapters（偏移指向 working.txt，正文按偏移取子串不单独存）；人工可合并/拆分/改题/删/排序；不提供模型切章建议。
+1. **导入**：上载字节 → 编码识别（UTF-8/GBK/GB18030）/ EPUB 解析 → 规范 UTF-8 工作文本；原始字节写入 `source_texts.original`，工作文本写入 `source_texts.working`（均为 BYTEA），sources 与文本在同一事务落库并记录元数据与 sha。
+2. **清洗**：规则预览 → 用户确认 → 事务内重写 `source_texts.working`；**apply 删除全部 chapters 并置 split_at=NULL**（分析记录保留为未关联，界面可重新切章重跑）。
+3. **切章**：规则引擎产出 chapters（UTF-8 字节偏移指向 `source_texts.working`，正文按偏移用 SQL `substr` 切片，不单独存）；人工可合并/拆分/改题/删/排序；不提供模型切章建议。
 4. **场景分析（核心）**：逐章一次融合调用：规则段为强制边界（符号分隔行/小标题绝对不可跨；空行默认边界，整段过渡/弱场景可带标注并入相邻场景）；模型在规则段内用原文锚点细分场景并输出各场景拆解；服务端定位锚点、逐字校验，失败降级回落规则边界；章末「悬空」与下章首段「承上」严格互补时确定性合并为跨章场景；超 12000 字章节按规则段分批调用，批间复用悬空/承上合并；`chapter_analyses` 落库（含 raw_response），`scenes` 物化场景单元。
 5. **故事板**：只读有效场景与场景校正 → **全书一次调用**标注剧情线（1–8 条泳道，超上下文按场景窗口分批并对齐泳道定义）；场景卡默认一场景一卡，人工可把连续场景合并为一张卡（分组）或拆组、命名；分组仅服务故事板，不改分析数据；分析变更后看板标记过期，手动重新生成（支持反馈）。
-6. **删书**：级联删行 + 按 cache_key 清 analysis_cache + 删 texts 目录。
+6. **删书**：级联删行（含 `source_texts` 原文）+ 按 cache_key 清 analysis_cache；无文件清理步骤。
 7. **灵感碎片**：账号级 CRUD（正文 ≤2000 字 + ≤8 个标签）；仅 PostgreSQL，无模型调用与文件存储，不进入拆书数据流。
 
 ## 分析任务框架（唯一模型调用入口）
@@ -73,14 +74,11 @@ cliff 二进制（internal/server 路由组装；版本经 /api/v1/health 暴露
 ```
 data-dir/
 ├── private/
-│   ├── model.key             # 模型 Key 加密主密钥（0600）
-│   └── texts/{bookId}/
-│       ├── original.bin      # 导入原始字节（TXT/MD/EPUB 原样）
-│       └── working.txt       # 规范化 UTF-8 工作文本（清洗/切章对象）
+│   └── model.key             # 模型 Key 加密主密钥（0600）
 └── logs/app.log              # 运行日志（5MiB 轮转）
 ```
 
-业务数据存放在外部 PostgreSQL（DSN 来自 `CLIFF_DATABASE_URL` / `-database-url`），数据目录只保存原文、模型主密钥与日志；备份需同时覆盖数据库与 `private/`。
+业务数据（含导入原文与工作文本 `source_texts`）存放在外部 PostgreSQL（DSN 来自 `CLIFF_DATABASE_URL` / `-database-url`），数据目录只保存模型主密钥与日志。备份使用 `cliff backup` 一体化归档数据库与 `model.key`，日志默认排除。
 
 ## AI 运行形态决策（2026-12-03）
 
@@ -104,4 +102,4 @@ data-dir/
 
 ## 部署
 
-单二进制 + 外部 PostgreSQL + systemd（`/opt/cliff`、`cliff` 系统账号、`EnvironmentFile` 提供 `CLIFF_DATABASE_URL`、每日备份 timer）；备份/恢复为内置子命令（当前占位，设计为 pg_dump/pg_restore + 私有文件，保留 7 天）。生产机资源有限（2 核 4 线程），拒绝重依赖与常驻膨胀。
+单二进制 + 外部 PostgreSQL + systemd（`/opt/cliff`、`cliff` 系统账号、`EnvironmentFile` 提供 `CLIFF_DATABASE_URL`、每日备份 timer）；备份/恢复为内置子命令：`cliff backup -o …` 用外部 `pg_dump -Fc` 打包数据库、`model.key` 与 manifest，`cliff restore …` 校验后 `pg_restore` 并要求服务已停止。生产机资源有限（2 核 4 线程），拒绝重依赖与常驻膨胀。

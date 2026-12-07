@@ -44,8 +44,8 @@ func New(cfg config.Config, dirs appdir.Dirs, db *store.DB, logger *log.Logger, 
 	if err != nil {
 		return nil, err
 	}
-	bookService := book.New(db, dirs.Texts)
-	manuscriptService := manuscript.New(db, bookService, dirs.Texts)
+	bookService := book.New(db)
+	manuscriptService := manuscript.New(db, bookService)
 	aiService, err := ai.New(db, dirs.Private)
 	if err != nil {
 		return nil, err

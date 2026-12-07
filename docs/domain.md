@@ -3,13 +3,13 @@
 ## 核心概念
 
 ### Book（书籍）
-用户导入的一本原著。归属唯一账号；标题必填 ≤120 字，作者可空 ≤80 字。删除书籍 = 彻底删除（数据行 + 文件 + 缓存）。
+用户导入的一本原著。归属唯一账号；标题必填 ≤120 字，作者可空 ≤80 字。删除书籍 = 彻底删除（数据库行，含原文 `source_texts` 与缓存），数据目录无书籍文件可清理。
 
 ### Source（原文来源）
-一本书一条 source。原始字节永久保留（original.bin），工作文本（working.txt）是清洗/切章/章节操作的唯一对象。重复导入需显式 replace，会清空章节。
+一本书一条 source。原始字节永久保留（`source_texts.original`，BYTEA），工作文本（`source_texts.working`，BYTEA）是清洗/切章/章节操作的唯一对象，两者与元数据同存 PostgreSQL。重复导入需显式 replace，会清空章节。
 
 ### Chapter（章节）
-working.txt 上的偏移区间（start_offset/end_offset），不单独存正文。属性：position、title、confidence（high/medium/low/manual）、abnormal（TOO_SHORT/TOO_LONG/编号乱序等）。支持合并、拆分、改题、排序、删除；全部是偏移重写，必须保持偏移连续且总和等于文本长度。删除章节 = 与相邻章边界合并，正文不丢失。**章是导航与模型调用容器，不是分析单元**（2026-12-03）。
+工作文本上的偏移区间（start_offset/end_offset），不单独存正文。属性：position、title、confidence（high/medium/low/manual）、abnormal（TOO_SHORT/TOO_LONG/编号乱序等）。支持合并、拆分、改题、排序、删除；全部是偏移重写，必须保持偏移连续且总和等于文本长度。删除章节 = 与相邻章边界合并，正文不丢失。**章是导航与模型调用容器，不是分析单元**（2026-12-03）。
 
 ### Scene（场景）
 分析的最小单元，也是故事板的基本单位（2026-12-03 决策）。

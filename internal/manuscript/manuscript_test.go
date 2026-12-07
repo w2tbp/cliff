@@ -5,8 +5,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -24,14 +22,12 @@ type testEnv struct {
 	svc    *Service
 	books  *book.Service
 	db     *store.DB
-	texts  string
 	owner  string
 	bookID string
 }
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
-	dir := t.TempDir()
 	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
@@ -40,20 +36,15 @@ func newTestEnv(t *testing.T) *testEnv {
 	if _, err := db.Exec("INSERT INTO accounts(id, username, password_hash, created_at) VALUES('owner', 'owner', 'hash', '2026-12-03T00:00:00Z')"); err != nil {
 		t.Fatal(err)
 	}
-	texts := filepath.Join(dir, "texts")
-	if err := os.MkdirAll(texts, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	books := book.New(db, texts)
+	books := book.New(db)
 	created, err := books.Create(context.Background(), "owner", "测试书", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return &testEnv{
-		svc:    New(db, books, texts),
+		svc:    New(db, books),
 		books:  books,
 		db:     db,
-		texts:  texts,
 		owner:  "owner",
 		bookID: created.ID,
 	}
@@ -70,11 +61,17 @@ func errorCode(t *testing.T, err error) string {
 
 func readWorking(t *testing.T, env *testEnv, bookID string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(env.texts, bookID, "working.txt"))
-	if err != nil {
+	var data []byte
+	if err := env.db.QueryRow("SELECT working FROM source_texts WHERE book_id = $1", bookID).Scan(&data); err != nil {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func readOriginal(env *testEnv, bookID string) ([]byte, error) {
+	var data []byte
+	err := env.db.QueryRow("SELECT original FROM source_texts WHERE book_id = $1", bookID).Scan(&data)
+	return data, err
 }
 
 func TestImportUTF8Text(t *testing.T) {
@@ -97,9 +94,9 @@ func TestImportUTF8Text(t *testing.T) {
 	if strings.Contains(working, "\r") || strings.HasPrefix(working, "\uFEFF") {
 		t.Fatalf("working.txt 未规范化: %q", working)
 	}
-	original, err := os.ReadFile(filepath.Join(env.texts, env.bookID, "original.bin"))
+	original, err := readOriginal(env, env.bookID)
 	if err != nil || !bytes.Equal(original, []byte(input)) {
-		t.Fatalf("original.bin 未保留原始字节, err = %v", err)
+		t.Fatalf("数据库未保留原始字节, err = %v", err)
 	}
 
 	source, err := env.svc.Source(context.Background(), env.bookID)

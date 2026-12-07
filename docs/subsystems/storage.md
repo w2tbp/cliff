@@ -1,6 +1,6 @@
 # 存储与迁移
 
-状态：已实现（PostgreSQL，迁移 0001–0008）。
+状态：已实现（PostgreSQL，迁移 0001–0009）。
 
 ## 责任与源码真相
 
@@ -18,9 +18,9 @@
 
 ## 状态与存储
 
-- 业务数据：外部 PostgreSQL（`schema_migrations` + 业务表）。
-- 数据目录：`private/texts/<bookId>/`（导入原文与工作文本）、`private/model.key`（模型 Key 主密钥）、`logs/`；不再有 `cliff.db`。
-- 用户原始文本只存在私有目录与数据库，不进静态资源、不进日志。
+- 业务数据：外部 PostgreSQL（`schema_migrations` + 业务表，含原文/工作文本 `source_texts`）。
+- 数据目录：`private/model.key`（模型 Key 主密钥）、`logs/`；不再有 `cliff.db` 与书籍文本文件。
+- 用户原始文本与工作文本只存在 PostgreSQL，不进静态资源、不进日志。
 - 迁移文件一经发布不可修改，只能新增递增编号文件（checksum 会在启动时校验）。
 
 ## 约束与失败行为
@@ -33,6 +33,6 @@
 
 ## 验证
 
-- [internal/store/store_test.go](../../internal/store/store_test.go)：迁移版本与 checksum 记录、大小写不敏感唯一性、唯一冲突 SQLSTATE、外键级联、重开幂等、checksum 被篡改时拒绝启动。
+- [internal/store/store_test.go](../../internal/store/store_test.go)：迁移版本与 checksum 记录、大小写不敏感唯一性、唯一冲突 SQLSTATE、外键级联、重开幂等、服务锁释放后重取、checksum 被篡改时拒绝启动。
 - [internal/appdir/appdir_test.go](../../internal/appdir/appdir_test.go)：目录创建与布局。
 - 新增迁移必须带对应域集成测试（独立 schema 沙箱）；全量测试需本机 PostgreSQL 与 `CLIFF_TEST_DATABASE_URL`，见 [development.md](../development.md)。

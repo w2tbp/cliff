@@ -4,8 +4,6 @@ package book
 import (
 	"context"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -26,12 +24,11 @@ type Book struct {
 }
 
 type Service struct {
-	repo     *repository
-	textsDir string
+	repo *repository
 }
 
-func New(db *store.DB, textsDir string) *Service {
-	return &Service{repo: &repository{db: db}, textsDir: textsDir}
+func New(db *store.DB) *Service {
+	return &Service{repo: &repository{db: db}}
 }
 
 func (s *Service) List(ctx context.Context, ownerID string) ([]Book, error) {
@@ -82,13 +79,7 @@ func (s *Service) Delete(ctx context.Context, ownerID, bookID string) error {
 	if _, err := s.Get(ctx, ownerID, bookID); err != nil {
 		return err
 	}
-	if err := s.repo.delete(ctx, bookID); err != nil {
-		return err
-	}
-	if err := os.RemoveAll(filepath.Join(s.textsDir, bookID)); err != nil {
-		return httpx.New(http.StatusInternalServerError, "BOOK_DELETE_FAILED", "书籍文件清理失败")
-	}
-	return nil
+	return s.repo.delete(ctx, bookID)
 }
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {

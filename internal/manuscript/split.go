@@ -219,7 +219,7 @@ func (s *Service) Split(ctx context.Context, bookID string) (int, []Chapter, err
 	if _, err := s.requireSource(ctx, bookID); err != nil {
 		return 0, nil, err
 	}
-	text, err := s.workingText(bookID)
+	text, err := s.workingText(ctx, bookID)
 	if err != nil {
 		return 0, nil, err
 	}

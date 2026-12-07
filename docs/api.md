@@ -34,7 +34,7 @@
 | POST | /logout | 退出（204） |
 
 ### 书籍 /api/v1/books
-GET（列表）、POST（创建）、GET /{id}、DELETE /{id}（彻底删除：行 + 文件 + 缓存）。
+GET（列表）、POST（创建）、GET /{id}、DELETE /{id}（彻底删除：数据库行含原文 + 缓存）。
 
 ### 原文与章节 /api/v1/books/{bookId}
 | 方法 | 路径 | 说明 |
@@ -45,7 +45,7 @@ GET（列表）、POST（创建）、GET /{id}、DELETE /{id}（彻底删除：�
 | POST | /cleaning/apply | body `{lines?}`；**清空章节** |
 | POST | /split | 规则切章 |
 | GET | /chapters | 章节列表 |
-| GET | /chapters/{id} | 章节正文（按偏移截取）与元数据；故事板跳转由前端按 quote 定位高亮 |
+| GET | /chapters/{id} | 章节正文（按字节偏移用 SQL substr 截取）与元数据；故事板跳转由前端按 quote 定位高亮 |
 | PATCH | /chapters/{id} | 改章节标题 |
 | POST | /chapters/merge | body `{ids}` |
 | POST | /chapters/{id}/split | body `{offset}`：章内 Unicode 字符偏移（1..len-1） |
@@ -53,7 +53,7 @@ GET（列表）、POST（创建）、GET /{id}、DELETE /{id}（彻底删除：�
 | POST | /chapters/reorder | body `{ids}` |
 
 - 清洗预览 → `{rules:[{id,description}], matches:[{line,offset,text,ruleId}]}`；apply → `{removed, source}`。`lines` 缺省表示全部命中行。
-- 切章 → `{count, chapters}`；章节对象字段 `id/title/position/startOffset/endOffset/charCount/contentSha/confidence/abnormal`；偏移为 working.txt 的 UTF-8 字节偏移。
+- 切章 → `{count, chapters}`；章节对象字段 `id/title/position/startOffset/endOffset/charCount/contentSha/confidence/abnormal`；偏移为 `source_texts.working` 的 UTF-8 字节偏移。
 - 章节正文 → `{chapter, content}`；改名/合并/拆分/删除/调序返回最新章节列表（改名返回单个章节）。
 
 ### 模型 /api/v1/ai

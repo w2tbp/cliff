@@ -1,4 +1,4 @@
-// Package manuscript 实现原文导入、私有存储、清洗、切章、章节操作与阅读。
+// Package manuscript 实现原文导入、PostgreSQL 文本存储、清洗、切章、章节操作与阅读。
 package manuscript
 
 import (
@@ -37,11 +37,11 @@ type Service struct {
 	texts textStore
 }
 
-func New(db *store.DB, books *book.Service, textsRoot string) *Service {
+func New(db *store.DB, books *book.Service) *Service {
 	return &Service{
 		books: books,
 		repo:  &repository{db: db},
-		texts: textStore{root: textsRoot},
+		texts: newTextStore(db),
 	}
 }
 
@@ -85,13 +85,6 @@ func (s *Service) Import(ctx context.Context, bookID, filename string, data []by
 		return SourceView{}, httpx.Conflict("IMPORT_EXISTS", "已导入过原文，确认替换后才能重新导入")
 	}
 
-	if err := s.texts.writeOriginal(bookID, data); err != nil {
-		return SourceView{}, httpx.New(http.StatusInternalServerError, "TEXT_WRITE_FAILED", "原文文件写入失败")
-	}
-	if err := s.texts.writeWorking(bookID, text); err != nil {
-		return SourceView{}, httpx.New(http.StatusInternalServerError, "TEXT_WRITE_FAILED", "原文文件写入失败")
-	}
-
 	source := sourceRow{
 		ID:         uuid.NewString(),
 		BookID:     bookID,
@@ -103,15 +96,26 @@ func (s *Service) Import(ctx context.Context, bookID, filename string, data []by
 		Cleaned:    false,
 		ImportedAt: time.Now().UTC().Format(time.RFC3339),
 	}
+	tx, err := s.repo.db.BeginTx(ctx, nil)
+	if err != nil {
+		return SourceView{}, err
+	}
+	defer tx.Rollback()
 	if found {
-		err = s.repo.replace(ctx, source)
+		err = s.repo.replaceTx(ctx, tx, source)
 	} else {
-		err = s.repo.insert(ctx, source)
+		err = s.repo.insertTx(ctx, tx, source)
 	}
 	if err != nil {
 		if store.IsUniqueViolation(err) {
 			return SourceView{}, httpx.Conflict("IMPORT_EXISTS", "已导入过原文，确认替换后才能重新导入")
 		}
+		return SourceView{}, err
+	}
+	if err := s.texts.upsertTx(ctx, tx, bookID, data, []byte(text), source.ImportedAt); err != nil {
+		return SourceView{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return SourceView{}, err
 	}
 	return toView(source, preview(text)), nil
@@ -122,11 +126,11 @@ func (s *Service) Source(ctx context.Context, bookID string) (SourceView, error)
 	if err != nil {
 		return SourceView{}, err
 	}
-	text, err := s.workingText(bookID)
+	text, err := s.texts.readWorkingPrefix(ctx, bookID, previewBytes)
 	if err != nil {
 		return SourceView{}, err
 	}
-	return toView(source, preview(text)), nil
+	return toView(source, preview(string(text))), nil
 }
 
 func toView(source sourceRow, preview string) SourceView {

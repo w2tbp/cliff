@@ -3,8 +3,6 @@ package book
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,14 +14,12 @@ import (
 type testEnv struct {
 	svc    *Service
 	db     *store.DB
-	texts  string
 	ownerA string
 	ownerB string
 }
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
-	dir := t.TempDir()
 	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
@@ -39,11 +35,7 @@ func newTestEnv(t *testing.T) *testEnv {
 			t.Fatal(err)
 		}
 	}
-	texts := filepath.Join(dir, "texts")
-	if err := os.MkdirAll(texts, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return &testEnv{svc: New(db, texts), db: db, texts: texts, ownerA: "owner-a", ownerB: "owner-b"}
+	return &testEnv{svc: New(db), db: db, ownerA: "owner-a", ownerB: "owner-b"}
 }
 
 func errorCode(t *testing.T, err error) string {
@@ -125,33 +117,52 @@ func TestBookStatusDerivation(t *testing.T) {
 	}
 }
 
-func TestDeleteBookRemovesFilesAndRows(t *testing.T) {
+func TestDeleteBookCascadesTextAndRows(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 	book, err := env.svc.Create(ctx, env.ownerA, "待删书", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	directory := filepath.Join(env.texts, book.ID)
-	if err := os.MkdirAll(directory, 0o700); err != nil {
+	if _, err := env.db.Exec(`
+		INSERT INTO sources(id, book_id, filename, encoding, byte_size, char_count, content_sha, cleaned, split_at, imported_at)
+		VALUES('source-1', $1, 'a.txt', 'UTF-8', 6, 2, 'sha', FALSE, NULL, '2026-12-03T00:00:00Z')`,
+		book.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory, "working.txt"), []byte("正文"), 0o600); err != nil {
+	if _, err := env.db.Exec(`
+		INSERT INTO source_texts(book_id, original, working, updated_at)
+		VALUES($1, '正文'::bytea, '正文'::bytea, '2026-12-03T00:00:00Z')`, book.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.db.Exec(`
+		INSERT INTO chapters(id, book_id, position, title, start_offset, end_offset, char_count, content_sha, confidence, abnormal)
+		VALUES('chapter-1', $1, 0, '第一章', 0, 6, 2, 'sha', 'high', '')`,
+		book.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.svc.Delete(ctx, env.ownerB, book.ID); errorCode(t, err) != "FORBIDDEN" {
 		t.Fatalf("越权删除应 403，得到 %v", err)
 	}
-	if _, err := os.Stat(directory); err != nil {
-		t.Fatalf("越权删除不应清理文件: %v", err)
+	if count := countRows(t, env, book.ID); count != 1 {
+		t.Fatalf("越权删除不应清理数据，source_texts = %d", count)
 	}
 	if err := env.svc.Delete(ctx, env.ownerA, book.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(directory); !os.IsNotExist(err) {
-		t.Fatalf("文件目录应被删除, err = %v", err)
+	if count := countRows(t, env, book.ID); count != 0 {
+		t.Fatalf("删除书籍应级联清理 source_texts，剩余 %d", count)
 	}
 	if _, err := env.svc.Get(ctx, env.ownerA, book.ID); errorCode(t, err) != "NOT_FOUND" {
 		t.Fatalf("删除后应 404，得到 %v", err)
 	}
+}
+
+func countRows(t *testing.T, env *testEnv, bookID string) int {
+	t.Helper()
+	var count int
+	if err := env.db.QueryRow("SELECT COUNT(*) FROM source_texts WHERE book_id = $1", bookID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
 }

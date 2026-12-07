@@ -2,7 +2,7 @@
 
 PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无 ORM。迁移为自写嵌入式方案：`internal/store/migrations/NNNN-*.sql` 按序应用，`schema_migrations` 记录版本、文件校验和与应用时间（见 [storage.md](subsystems/storage.md)）。
 
-> 状态：`0001`–`0008` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景、故事板、模型候选列表、灵感碎片）。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
+> 状态：`0001`–`0009` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景、故事板、模型候选列表、灵感碎片、原文与工作文本）。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
 
 ## 迁移机制
 
@@ -12,7 +12,7 @@ PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无
 - 主键一律 `TEXT`（应用侧 UUID）；时间一律 `TEXT`（UTC RFC3339）；布尔用 `BOOLEAN`；金额/价格用 `DOUBLE PRECISION`（人民币元）；密钥密文用 `BYTEA`。
 - 用户名大小写不敏感：`accounts.username` 本身保留输入值，`lower(username)` 唯一索引兜底；查询统一 `lower(username) = lower($1)`。
 - 需要"最新一条/稳定排序"的表增加内部 `row_seq BIGINT GENERATED ALWAYS AS IDENTITY`，排序用 `updated_at/created_at DESC, row_seq DESC`，替代 SQLite 的隐式 `rowid`。
-- 外键级联删除只用于"归属链"（account→book→source/chapters/model_settings/task 行）；**chapter_id 在下游表故意不设外键**（见下）。
+- 外键级联删除只用于"归属链"（account→book→source/source_texts/chapters/model_settings/task 行）；**chapter_id 在下游表故意不设外键**（见下）。
 
 ## 表清单
 
@@ -34,8 +34,8 @@ PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无
 | 表 | 说明 |
 | --- | --- |
 | books | id、owner_id→accounts 级联；title、author（默认 ''）、created_at（列表状态由 sources/chapters 派生：empty/imported/ready） |
-| sources | id 主键、book_id 唯一→books 级联；filename、encoding、byte_size、char_count（非空白字符数）、content_sha（working.txt 的 sha256）、cleaned（BOOLEAN）、split_at（NULL=未切章）、imported_at |
-| chapters | book_id→books 级联；position、title、start_offset/end_offset（UTF-8 字节偏移，指向 working.txt）、char_count、content_sha、confidence（high/medium/low/manual）、abnormal（''/TOO_SHORT/TOO_LONG/ORDER） |
+| sources | id 主键、book_id 唯一→books 级联；filename、encoding、byte_size、char_count（非空白字符数）、content_sha（工作文本 `source_texts.working` 的 sha256）、cleaned（BOOLEAN）、split_at（NULL=未切章）、imported_at |
+| chapters | book_id→books 级联；position、title、start_offset/end_offset（UTF-8 字节偏移，指向 `source_texts.working`）、char_count、content_sha、confidence（high/medium/low/manual）、abnormal（''/TOO_SHORT/TOO_LONG/ORDER） |
 
 - 清洗 apply、删除章节与调序会重算 `sources.char_count/content_sha`；合并/拆分更新涉及章节的 `char_count/content_sha`。
 
@@ -84,6 +84,16 @@ PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无
 
 - 账号级全局数据，不关联书/场景；列表全量返回，标签筛选与搜索在前端完成。
 
+### 0009 原文与工作文本（已实现）
+
+| 表 | 说明 |
+| --- | --- |
+| source_texts | book_id 主键→books 级联；original（BYTEA，导入原始字节）、working（BYTEA，规范化 UTF-8 工作文本，清洗/切章/章节操作的唯一对象）、updated_at（UTC RFC3339） |
+
+- 一本书最多一行，与 `sources` 一一对应；导入与替换导入在同一事务内写入，删书靠外键级联清除。
+- 章节偏移是 `working` 的 UTF-8 字节偏移；章节读取用 `substr(working, start+1, end-start)` 在库内切片，避免把整段文本传到应用层。
+- `substr` 只减少网络传输量；PostgreSQL 仍需在服务端解压（detoast）完整的 `working` 值，大文本读取的 CPU/IO 成本不可避免。
+
 ## 关键语义（改代码前必读）
 
 - **chapter_id 无外键是刻意设计**：章节可被删除/重切，下游分析/场景保留，按"未关联章节"展示。不要"修复"成外键级联。
@@ -95,6 +105,6 @@ PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无
 - **故事板过期**：`storyboard_tasks.source_sha` 是"场景 id + 生效拆解"的拼接签名；场景或拆解变化即失配 → 看板标记过期，不自动重算。
 - **跨章合并**：仅当章末场景段「悬空」与下章首段「承上」严格互补时合并；悬空无承接保留为单场景并提示。
 - **反馈重跑**：绕缓存、一次性、留档（history_json）、计入花费；成功后旧校正失效。
-- **删书**：级联删行 + 按 cache_key 清 analysis_cache + 删 texts 目录。
+- **删书**：级联删行（含 `sources`、`source_texts`、`chapters`）+ 按 cache_key 清 analysis_cache；原文随 `source_texts` 行一起删除，不再有 texts 目录。
 - **灵感碎片**：账号级独立数据，不进入书籍归属链；标签以 JSON 数组存储，读取失败按错误处理，不当作空标签。
 - 不设知识库/报告表（2026-12-03 砍出本期）。

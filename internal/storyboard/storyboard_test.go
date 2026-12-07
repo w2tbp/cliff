@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -85,15 +84,13 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
-	dir := t.TempDir()
 	db, err := store.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	textsDir := filepath.Join(dir, "texts")
-	books := book.New(db, textsDir)
-	ms := manuscript.New(db, books, textsDir)
+	books := book.New(db)
+	ms := manuscript.New(db, books)
 	settings := ai.ModelSettingsView{
 		BaseURL: "https://fake.local", Model: "fake-model", InputPrice: 1, OutputPrice: 2,
 	}
