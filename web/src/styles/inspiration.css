@@ -123,6 +123,13 @@
   border-color: var(--grid-strong);
   transform: translateY(-2px);
 }
+.inspiration-card-open {
+  cursor: pointer;
+}
+.inspiration-card-open:focus-visible {
+  outline: 2px solid #637b72;
+  outline-offset: 3px;
+}
 .inspiration-card::after {
   content: "";
   position: absolute;
@@ -170,7 +177,7 @@
   background: #e9eee3;
   color: #3f5d52;
 }
-.inspiration-tag:hover {
+button.inspiration-tag:hover {
   border-color: var(--sage);
   color: var(--moss);
 }
@@ -242,4 +249,29 @@
 }
 .inspiration-edit-dialog .stack {
   margin-top: 22px;
+}
+
+.inspiration-view-dialog {
+  width: 640px;
+}
+.inspiration-view-content {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.9;
+  color: var(--ink-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: min(52vh, 460px);
+  overflow-y: auto;
+  margin: 4px 0 16px;
+  padding-right: 6px;
+}
+.inspiration-view-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
 }

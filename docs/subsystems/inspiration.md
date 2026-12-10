@@ -33,4 +33,4 @@
 
 - [internal/inspiration/inspiration_test.go](../../internal/inspiration/inspiration_test.go)：CRUD、归属、校验边界、排序、损坏 JSON。
 - [internal/server/inspiration_http_test.go](../../internal/server/inspiration_http_test.go)：401、CSRF 403、400、越权 403、404、201/200/204。
-- 手工：登录 → 左侧导航「灵感碎片」→ 记录 → 编辑 → 标签筛选 → 删除。
+- 手工：登录 → 左侧导航「灵感碎片」→ 记录 → 点击卡片弹窗查看全文（Esc/遮罩关闭，弹窗内「去编辑」直接进入编辑态）→ 编辑 → 标签筛选 → 删除。

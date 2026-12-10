@@ -36,6 +36,9 @@ const editContent = ref("");
 const editTags = ref("");
 const editSaving = ref(false);
 
+const viewOpen = ref(false);
+const viewTarget = ref<Inspiration | null>(null);
+
 const allTags = computed<{ name: string; count: number }[]>(() => {
   const counts = new Map<string, number>();
   for (const item of items.value) {
@@ -156,11 +159,23 @@ async function capture() {
   }
 }
 
+function openView(item: Inspiration) {
+  viewTarget.value = item;
+  viewOpen.value = true;
+}
+
 function openEdit(item: Inspiration) {
   editTarget.value = item;
   editContent.value = item.content;
   editTags.value = item.tags.join("，");
   editOpen.value = true;
+}
+
+function editFromView() {
+  const target = viewTarget.value;
+  if (!target) return;
+  viewOpen.value = false;
+  openEdit(target);
 }
 
 async function saveEdit() {
@@ -314,7 +329,13 @@ onMounted(load);
       <article
         v-for="(item, index) in visibleItems"
         :key="item.id"
-        class="inspiration-card"
+        class="inspiration-card inspiration-card-open"
+        role="button"
+        tabindex="0"
+        :aria-label="`查看碎片：${[...item.content].slice(0, 24).join('')}`"
+        @click="openView(item)"
+        @keydown.enter.self.prevent="openView(item)"
+        @keydown.space.self.prevent="openView(item)"
       >
         <div class="inspiration-card-head">
           <span class="inspiration-serial"
@@ -328,7 +349,7 @@ onMounted(load);
             :key="tag"
             type="button"
             class="inspiration-tag"
-            @click="toggleTag(tag)"
+            @click.stop="toggleTag(tag)"
           >
             #{{ tag }}
           </button>
@@ -338,13 +359,17 @@ onMounted(load);
             date(item.updatedAt)
           }}</time>
           <div class="inspiration-actions">
-            <button type="button" class="text-button" @click="openEdit(item)">
+            <button
+              type="button"
+              class="text-button"
+              @click.stop="openEdit(item)"
+            >
               编辑
             </button>
             <button
               type="button"
               class="text-button inspiration-delete"
-              @click="remove(item)"
+              @click.stop="remove(item)"
             >
               删除
             </button>
@@ -354,6 +379,47 @@ onMounted(load);
     </section>
 
     <AppFooter note="闪念也会腐熟成养分" />
+
+    <NModal v-model:show="viewOpen" :auto-focus="false">
+      <div
+        class="modal-panel inspiration-view-dialog"
+        aria-labelledby="view-fragment-title"
+      >
+        <div class="dialog-heading">
+          <p class="eyebrow">FRAGMENT IN THE COMPOST</p>
+          <button
+            class="close-button"
+            aria-label="关闭碎片详情"
+            @click="viewOpen = false"
+          >
+            ×
+          </button>
+        </div>
+        <h2 id="view-fragment-title" class="sr-only">灵感碎片详情</h2>
+        <template v-if="viewTarget">
+          <p class="inspiration-view-content">{{ viewTarget.content }}</p>
+          <div
+            v-if="viewTarget.tags.length"
+            class="inspiration-card-tags inspiration-view-tags"
+          >
+            <span
+              v-for="tag in viewTarget.tags"
+              :key="tag"
+              class="inspiration-tag"
+              >#{{ tag }}</span
+            >
+          </div>
+          <footer class="inspiration-view-footer">
+            <time class="inspiration-time" :datetime="viewTarget.updatedAt"
+              >更新于 {{ date(viewTarget.updatedAt) }}</time
+            >
+            <NButton type="primary" size="small" @click="editFromView">
+              去编辑
+            </NButton>
+          </footer>
+        </template>
+      </div>
+    </NModal>
 
     <NModal
       v-model:show="editOpen"
