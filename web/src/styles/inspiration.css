@@ -245,23 +245,26 @@ button.inspiration-tag:hover {
 }
 
 .inspiration-edit-dialog {
-  width: 560px;
+  width: 760px;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
 }
 .inspiration-edit-dialog .stack {
   margin-top: 22px;
+}
+.inspiration-edit-dialog .edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
+  color: #5a6660;
 }
 
 .inspiration-view-dialog {
   width: 640px;
 }
 .inspiration-view-content {
-  font-family: var(--font-serif);
-  font-size: 16px;
-  line-height: 1.9;
-  color: var(--ink-strong);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: min(52vh, 460px);
+  max-height: min(56vh, 520px);
   overflow-y: auto;
   margin: 4px 0 16px;
   padding-right: 6px;
@@ -274,4 +277,217 @@ button.inspiration-tag:hover {
   margin-top: 18px;
   padding-top: 14px;
   border-top: 1px dashed var(--line);
+}
+
+/* Markdown 编辑器（录入区与编辑弹窗共用） */
+.markdown-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.markdown-editor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.markdown-editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.markdown-tool {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 2px;
+  background: var(--paper-raised);
+  color: #33413a;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+.markdown-tool:hover:not(:disabled) {
+  border-color: var(--moss);
+  color: var(--moss);
+}
+.markdown-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.markdown-tool-bold {
+  font-weight: 700;
+}
+.markdown-tool-italic {
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+.markdown-editor-modes {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.markdown-mode {
+  border: 0;
+  background: transparent;
+  padding: 5px 11px;
+  font-size: 12px;
+  color: #737e77;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.markdown-mode.active {
+  background: var(--moss);
+  color: var(--surface);
+}
+.markdown-editor-preview {
+  min-height: 120px;
+  border: 1px solid var(--line-soft);
+  background: #fbfcf8;
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+.markdown-editor-empty {
+  color: #8a948c;
+  font-size: 13px;
+}
+.markdown-editor-hint {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-size: 11px;
+  color: #8a948c;
+}
+.markdown-editor-hint code {
+  padding: 1px 4px;
+  background: #eef1e9;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.inspiration-edit-dialog .dialog-editor .n-input .n-input__textarea-el {
+  height: 280px;
+}
+.inspiration-edit-dialog .dialog-editor .markdown-editor-preview {
+  height: 280px;
+}
+.inspiration-edit-dialog .dialog-editor .n-input-word-count {
+  font-size: 10px;
+}
+
+/* Markdown 渲染排版（详情弹窗与预览共用） */
+.inspiration-md {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.9;
+  color: var(--ink-strong);
+  overflow-wrap: anywhere;
+}
+.inspiration-md > :first-child {
+  margin-top: 0;
+}
+.inspiration-md > :last-child {
+  margin-bottom: 0;
+}
+.inspiration-md p {
+  margin: 0 0 0.9em;
+}
+.inspiration-md h1,
+.inspiration-md h2,
+.inspiration-md h3,
+.inspiration-md h4,
+.inspiration-md h5,
+.inspiration-md h6 {
+  margin: 1.2em 0 0.6em;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.inspiration-md h1 {
+  font-size: 23px;
+}
+.inspiration-md h2 {
+  font-size: 20px;
+}
+.inspiration-md h3 {
+  font-size: 18px;
+}
+.inspiration-md h4,
+.inspiration-md h5,
+.inspiration-md h6 {
+  font-size: 16px;
+}
+.inspiration-md ul,
+.inspiration-md ol {
+  margin: 0 0 0.9em;
+  padding-left: 1.5em;
+}
+.inspiration-md li {
+  margin: 0.2em 0;
+}
+.inspiration-md li > p {
+  margin: 0;
+}
+.inspiration-md blockquote {
+  margin: 0 0 0.9em;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--line-input);
+  color: #55625b;
+}
+.inspiration-md code {
+  padding: 1px 5px;
+  background: #e9ede4;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+.inspiration-md pre {
+  margin: 0 0 0.9em;
+  padding: 12px 14px;
+  background: #eef1e9;
+  border: 1px solid var(--line-soft);
+  overflow-x: auto;
+}
+.inspiration-md pre code {
+  padding: 0;
+  background: none;
+}
+.inspiration-md a {
+  color: #2f6b55;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.inspiration-md a:hover {
+  color: #1f4d3c;
+}
+.inspiration-md hr {
+  margin: 1.2em 0;
+  border: 0;
+  border-top: 1px dashed var(--line);
+}
+.inspiration-md table {
+  width: 100%;
+  margin: 0 0 0.9em;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.inspiration-md th,
+.inspiration-md td {
+  padding: 6px 8px;
+  border: 1px solid var(--line-soft);
+  text-align: left;
+}
+.inspiration-md th {
+  background: #eef1e9;
 }

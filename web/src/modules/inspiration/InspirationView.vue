@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { NButton, NInput, NModal } from "naive-ui";
 import { useRouter } from "vue-router";
 import { ApiError, errorMessage, type Inspiration } from "../../api";
@@ -7,6 +7,8 @@ import AppFooter from "../../components/AppFooter.vue";
 import { askConfirm } from "../../confirm";
 import { message } from "../../notify";
 import { useAuthStore } from "../../stores/auth";
+import MarkdownEditor from "./MarkdownEditor.vue";
+import { markdownExcerpt, renderMarkdown } from "./markdown";
 import {
   createInspiration,
   deleteInspiration,
@@ -14,7 +16,7 @@ import {
   updateInspiration,
 } from "./inspiration.api";
 
-const MAX_CONTENT = 2000;
+const MAX_CONTENT = 5000;
 const MAX_TAGS = 8;
 const MAX_TAG_LENGTH = 16;
 
@@ -29,6 +31,7 @@ const selectedTag = ref<string | null>(null);
 const draft = ref("");
 const draftTags = ref("");
 const saving = ref(false);
+const captureEditor = ref<InstanceType<typeof MarkdownEditor> | null>(null);
 
 const editOpen = ref(false);
 const editTarget = ref<Inspiration | null>(null);
@@ -38,6 +41,57 @@ const editSaving = ref(false);
 
 const viewOpen = ref(false);
 const viewTarget = ref<Inspiration | null>(null);
+
+const viewHtml = computed(() =>
+  viewTarget.value ? renderMarkdown(viewTarget.value.content) : "",
+);
+
+const excerptMap = computed(() => {
+  const map = new Map<string, string>();
+  for (const item of items.value) {
+    map.set(item.id, markdownExcerpt(item.content));
+  }
+  return map;
+});
+
+function excerptOf(item: Inspiration): string {
+  return excerptMap.value.get(item.id) ?? "";
+}
+
+function cardLabel(item: Inspiration): string {
+  const text = Array.from(excerptOf(item)).slice(0, 24).join("");
+  return `查看碎片：${text}`;
+}
+
+let viewport: VisualViewport | null = null;
+
+function syncViewportVars() {
+  if (!viewport) return;
+  const root = document.documentElement.style;
+  root.setProperty("--vvh", `${Math.round(viewport.height)}px`);
+  root.setProperty("--vv-offset-top", `${Math.round(viewport.offsetTop)}px`);
+}
+
+function trackViewport(active: boolean) {
+  if (active) {
+    if (viewport || !window.visualViewport) return;
+    viewport = window.visualViewport;
+    syncViewportVars();
+    viewport.addEventListener("resize", syncViewportVars);
+    viewport.addEventListener("scroll", syncViewportVars);
+    return;
+  }
+  if (!viewport) return;
+  viewport.removeEventListener("resize", syncViewportVars);
+  viewport.removeEventListener("scroll", syncViewportVars);
+  viewport = null;
+  const root = document.documentElement.style;
+  root.removeProperty("--vvh");
+  root.removeProperty("--vv-offset-top");
+}
+
+watch(editOpen, (open) => trackViewport(open));
+onBeforeUnmount(() => trackViewport(false));
 
 const allTags = computed<{ name: string; count: number }[]>(() => {
   const counts = new Map<string, number>();
@@ -151,6 +205,7 @@ async function capture() {
     draftTags.value = "";
     query.value = "";
     selectedTag.value = null;
+    captureEditor.value?.focusWrite();
     message.success("已收进堆肥堆");
   } catch (cause) {
     if (!redirectIfUnauthorized(cause)) message.error(errorMessage(cause));
@@ -242,15 +297,16 @@ onMounted(load);
         <span class="capture-hint">一句对话，一个画面，一段情绪</span>
       </div>
       <label class="sr-only" for="fragment-content">灵感正文</label>
-      <NInput
-        v-model:value="draft"
-        type="textarea"
+      <MarkdownEditor
+        ref="captureEditor"
+        v-model="draft"
+        class="capture-editor"
         placeholder="记下一个念头、一句对话、一个还没成形的画面…"
         :autosize="{ minRows: 3, maxRows: 8 }"
         :maxlength="MAX_CONTENT"
-        show-count
+        textarea-id="fragment-content"
+        aria-label="灵感正文"
         :disabled="saving"
-        :input-props="{ id: 'fragment-content' }"
       />
       <div class="capture-row">
         <NInput
@@ -332,7 +388,7 @@ onMounted(load);
         class="inspiration-card inspiration-card-open"
         role="button"
         tabindex="0"
-        :aria-label="`查看碎片：${[...item.content].slice(0, 24).join('')}`"
+        :aria-label="cardLabel(item)"
         @click="openView(item)"
         @keydown.enter.self.prevent="openView(item)"
         @keydown.space.self.prevent="openView(item)"
@@ -342,7 +398,7 @@ onMounted(load);
             >FRAGMENT / {{ String(index + 1).padStart(2, "0") }}</span
           >
         </div>
-        <p class="inspiration-content">{{ item.content }}</p>
+        <p class="inspiration-content">{{ excerptOf(item) }}</p>
         <div v-if="item.tags.length" class="inspiration-card-tags">
           <button
             v-for="tag in item.tags"
@@ -397,7 +453,10 @@ onMounted(load);
         </div>
         <h2 id="view-fragment-title" class="sr-only">灵感碎片详情</h2>
         <template v-if="viewTarget">
-          <p class="inspiration-view-content">{{ viewTarget.content }}</p>
+          <div
+            class="inspiration-view-content inspiration-md"
+            v-html="viewHtml"
+          ></div>
           <div
             v-if="viewTarget.tags.length"
             class="inspiration-card-tags inspiration-view-tags"
@@ -444,17 +503,17 @@ onMounted(load);
         </div>
         <h2 id="edit-fragment-title">修改这条碎片</h2>
         <form class="stack dialog-form" @submit.prevent="saveEdit">
-          <label>
-            正文
-            <NInput
-              v-model:value="editContent"
-              type="textarea"
-              :autosize="{ minRows: 4, maxRows: 12 }"
+          <div class="edit-field">
+            <span class="edit-field-label">正文</span>
+            <MarkdownEditor
+              v-model="editContent"
+              class="dialog-editor"
+              placeholder="修改这条碎片，支持 Markdown 语法…"
               :maxlength="MAX_CONTENT"
-              show-count
+              aria-label="碎片正文"
               :disabled="editSaving"
             />
-          </label>
+          </div>
           <label>
             标签 <span class="optional">用逗号分隔</span>
             <NInput

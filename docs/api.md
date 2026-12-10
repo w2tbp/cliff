@@ -90,11 +90,12 @@ GET /settings（配置项 + `hasKey`，不回显 Key）、PUT /settings（请求
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | / | 本人碎片列表（`updated_at DESC`，全量返回，不分页） |
-| POST | / | body `{content,tags}`；正文 1–2000 字、标签 ≤8 个且每个 ≤16 字；201 |
+| POST | / | body `{content,tags}`；正文为 Markdown 源文本、1–5000 字，标签 ≤8 个且每个 ≤16 字；201 |
 | PUT | /{id} | body 同 POST；全量覆盖正文与标签；他人 403、不存在 404 |
 | DELETE | /{id} | 硬删除，204；他人 403、不存在 404 |
 
 - 标签自动去空白与去重；返回 `{id,content,tags,createdAt,updatedAt}`。
+- 正文以 Markdown 源文本存储，服务端不解析；渲染与链接跳转由前端完成（见 [subsystems/inspiration.md](subsystems/inspiration.md)）。
 - 账号级全局数据，不关联书籍；关键词搜索与标签筛选由前端完成，无服务端查询参数。
 
 ### 其他

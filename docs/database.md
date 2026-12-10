@@ -80,7 +80,7 @@ PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无
 
 | 表 | 说明 |
 | --- | --- |
-| inspirations | id、row_seq、owner_id→accounts 级联；content（1–2000 字）、tags_json（字符串数组 JSON，≤8 个且每个 ≤16 字）、created_at、updated_at；索引 `(owner_id, updated_at)` |
+| inspirations | id、row_seq、owner_id→accounts 级联；content（Markdown 源文本，1–5000 字）、tags_json（字符串数组 JSON，≤8 个且每个 ≤16 字）、created_at、updated_at；索引 `(owner_id, updated_at)` |
 
 - 账号级全局数据，不关联书/场景；列表全量返回，标签筛选与搜索在前端完成。
 

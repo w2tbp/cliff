@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	maxContentRunes = 2000
+	maxContentRunes = 5000
 	maxTags         = 8
 	maxTagRunes     = 16
 )
