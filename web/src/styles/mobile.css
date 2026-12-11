@@ -242,8 +242,13 @@
     width: calc(100vw - 16px);
   }
 
-  /* 编辑弹窗：全屏面板，跟随可视视口（键盘弹出时由 --vvh 收缩） */
+  /* 编辑弹窗：全屏面板跟随可视视口；内容超长时整体滚动，正文保持可编辑高度 */
   .inspiration-edit-dialog {
+    --mobile-editor-height: clamp(
+      180px,
+      calc(var(--vvh, 100dvh) * 0.42),
+      240px
+    );
     position: fixed;
     left: 0;
     top: var(--vv-offset-top, 0);
@@ -257,9 +262,10 @@
       max(16px, env(safe-area-inset-left));
     border: 0;
     border-radius: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
   .inspiration-edit-dialog .dialog-heading {
     margin-bottom: 6px;
@@ -269,25 +275,20 @@
     margin-bottom: 6px;
   }
   .inspiration-edit-dialog .dialog-form {
-    flex: 1;
-    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 12px;
     margin-top: 6px;
   }
-  .inspiration-edit-dialog .edit-field {
-    flex: 1;
-    min-height: 0;
-  }
+  .inspiration-edit-dialog .edit-field,
   .inspiration-edit-dialog .dialog-editor {
-    flex: 1;
+    flex: none;
     min-height: 0;
   }
   .inspiration-edit-dialog .dialog-editor .n-input {
-    flex: 1;
-    min-height: 0;
-    height: auto;
+    flex: none;
+    height: var(--mobile-editor-height);
+    min-height: var(--mobile-editor-height);
   }
   .inspiration-edit-dialog .dialog-editor .n-input__textarea,
   .inspiration-edit-dialog .dialog-editor .n-scrollbar-container,
@@ -296,11 +297,12 @@
   }
   .inspiration-edit-dialog .dialog-editor .n-input .n-input__textarea-el {
     height: 100%;
+    min-height: 100%;
   }
   .inspiration-edit-dialog .dialog-editor .markdown-editor-preview {
-    flex: 1;
-    min-height: 0;
-    height: auto;
+    flex: none;
+    height: var(--mobile-editor-height);
+    min-height: var(--mobile-editor-height);
   }
   .markdown-tool {
     min-width: 38px;
