@@ -7,8 +7,10 @@ CREATE TABLE three_word_novels (
   fragment_id      TEXT,
   fragment_content TEXT,
   content          TEXT NOT NULL,
-  created_at       TEXT NOT NULL,
-  updated_at       TEXT NOT NULL
+  created_by       TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+  updated_by       TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+  created_at       TEXT NOT NULL DEFAULT (to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')),
+  updated_at       TEXT NOT NULL DEFAULT (to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
 );
 
 CREATE INDEX idx_three_word_novels_owner_created ON three_word_novels(owner_id, created_at);
