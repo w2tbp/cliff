@@ -45,7 +45,7 @@ func New(db *store.DB, books *book.Service) *Service {
 	}
 }
 
-func (s *Service) Import(ctx context.Context, bookID, filename string, data []byte, encoding string, replace bool) (SourceView, error) {
+func (s *Service) Import(ctx context.Context, actorID, bookID, filename string, data []byte, encoding string, replace bool) (SourceView, error) {
 	name := strings.ToLower(filename)
 	epub := strings.HasSuffix(name, ".epub")
 	if !epub && !strings.HasSuffix(name, ".txt") && !strings.HasSuffix(name, ".md") {
@@ -102,9 +102,9 @@ func (s *Service) Import(ctx context.Context, bookID, filename string, data []by
 	}
 	defer tx.Rollback()
 	if found {
-		err = s.repo.replaceTx(ctx, tx, source)
+		err = s.repo.replaceTx(ctx, tx, source, actorID)
 	} else {
-		err = s.repo.insertTx(ctx, tx, source)
+		err = s.repo.insertTx(ctx, tx, source, actorID)
 	}
 	if err != nil {
 		if store.IsUniqueViolation(err) {
@@ -112,7 +112,7 @@ func (s *Service) Import(ctx context.Context, bookID, filename string, data []by
 		}
 		return SourceView{}, err
 	}
-	if err := s.texts.upsertTx(ctx, tx, bookID, data, []byte(text), source.ImportedAt); err != nil {
+	if err := s.texts.upsertTx(ctx, tx, bookID, data, []byte(text), source.ImportedAt, actorID); err != nil {
 		return SourceView{}, err
 	}
 	if err := tx.Commit(); err != nil {

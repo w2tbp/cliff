@@ -114,7 +114,7 @@ type chapterSpan struct {
 
 func (e *testEnv) seed(text string, spans []chapterSpan) []string {
 	e.t.Helper()
-	if _, err := e.ms.Import(context.Background(), e.bookID, "book.txt", []byte(text), "", false); err != nil {
+	if _, err := e.ms.Import(context.Background(), e.owner, e.bookID, "book.txt", []byte(text), "", false); err != nil {
 		e.t.Fatal(err)
 	}
 	ids := make([]string, 0, len(spans))
@@ -297,6 +297,99 @@ func TestAnalyzeTaskProducesScenesAndCaches(t *testing.T) {
 	}
 	if overview.Chapters[0].Status != ChapterCached || !overview.Chapters[0].Cached {
 		t.Fatalf("缓存后章状态 = %+v", overview.Chapters[0])
+	}
+}
+
+func TestAuditFieldsForAnalysisWrites(t *testing.T) {
+	env := newTestEnv(t)
+	if _, err := env.db.Exec(
+		"INSERT INTO accounts(id, username, password_hash, created_at) VALUES('legacy', 'legacy', 'hash', '2026-12-03T00:00:00Z')"); err != nil {
+		t.Fatal(err)
+	}
+	text := "他走进屋子，看见桌上有一封信。"
+	chapterIDs := env.seed(text, []chapterSpan{{title: "审计章", start: 0, end: len(text)}})
+	env.fake.chatFn = func(context.Context, int, string, string) (ai.Reply, error) {
+		return scenesReply(sceneJSON("", "推门而入", false, false)), nil
+	}
+	started := env.startTask()
+	task := env.waitStatus(started.ID, TaskSucceeded)
+
+	readAudit := func(query string, args ...any) (string, string, string, string) {
+		t.Helper()
+		var createdBy, updatedBy, createdAt, updatedAt string
+		if err := env.db.QueryRow(query, args...).Scan(&createdBy, &updatedBy, &createdAt, &updatedAt); err != nil {
+			t.Fatal(err)
+		}
+		return createdBy, updatedBy, createdAt, updatedAt
+	}
+
+	if createdBy, updatedBy, createdAt, updatedAt := readAudit(
+		`SELECT created_by, updated_by, created_at, updated_at FROM analysis_tasks WHERE id = $1`, task.ID,
+	); createdBy != env.owner || updatedBy != env.owner || createdAt == "" || updatedAt == "" {
+		t.Fatalf("analysis_tasks 审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+
+	if createdBy, updatedBy, createdAt, updatedAt := readAudit(
+		`SELECT created_by, updated_by, created_at, updated_at FROM chapter_analyses WHERE task_id = $1 LIMIT 1`, task.ID,
+	); createdBy != env.owner || updatedBy != env.owner || createdAt == "" || updatedAt == "" {
+		t.Fatalf("chapter_analyses 审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+
+	if createdBy, updatedBy, createdAt, updatedAt := readAudit(
+		`SELECT created_by, updated_by, created_at, updated_at FROM scenes WHERE book_id = $1 ORDER BY ordinal LIMIT 1`, env.bookID,
+	); createdBy != env.owner || updatedBy != env.owner || createdAt == "" || updatedAt == "" {
+		t.Fatalf("scenes 审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+
+	catalog, err := env.svc.Scenes(context.Background(), env.bookID)
+	if err != nil || len(catalog.Scenes) != 1 {
+		t.Fatalf("场景目录 = %+v, err = %v", catalog, err)
+	}
+	scene := catalog.Scenes[0]
+	title := "人工标题"
+	overrides := SceneOverrides{Title: &title}
+	if _, err := env.svc.UpdateSceneEdit(context.Background(), env.owner, env.bookID, scene.ID, scene.SourceSHA, overrides); err != nil {
+		t.Fatal(err)
+	}
+	var editedAt string
+	createdBy, updatedBy, createdAt, updatedAt := readAudit(
+		`SELECT created_by, updated_by, created_at, updated_at FROM scene_edits WHERE scene_id = $1`, scene.ID)
+	if err := env.db.QueryRow("SELECT edited_at FROM scene_edits WHERE scene_id = $1", scene.ID).Scan(&editedAt); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy != env.owner || updatedBy != env.owner || createdAt == "" || createdAt != updatedAt || updatedAt != editedAt {
+		t.Fatalf("scene_edits 创建审计 = %s/%s/%s/%s (edited_at %s)",
+			createdBy, updatedBy, createdAt, updatedAt, editedAt)
+	}
+	if _, err := env.db.Exec(
+		"UPDATE scene_edits SET created_at = '2000-01-01T00:00:00Z', updated_at = '2000-01-01T00:00:00Z', updated_by = 'legacy' WHERE scene_id = $1",
+		scene.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.UpdateSceneEdit(context.Background(), env.owner, env.bookID, scene.ID, scene.SourceSHA, overrides); err != nil {
+		t.Fatal(err)
+	}
+	createdBy, updatedBy, createdAt, updatedAt = readAudit(
+		`SELECT created_by, updated_by, created_at, updated_at FROM scene_edits WHERE scene_id = $1`, scene.ID)
+	if createdBy != env.owner || updatedBy != env.owner || createdAt != "2000-01-01T00:00:00Z" || updatedAt == "2000-01-01T00:00:00Z" {
+		t.Fatalf("scene_edits 更新审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+
+	if _, err := env.db.Exec(`
+		INSERT INTO scenes(id, book_id, ordinal, title, type, segments_json, analysis_json, source_sha,
+			created_at, updated_at, created_by, updated_by)
+		VALUES('preserved-scene', $1, 9, '旧场景', 'normal', $2, '{}', 'sha',
+			'2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z', 'legacy', 'legacy')`,
+		env.bookID, `[{"chapterId":"deleted-chapter","startOffset":0,"endOffset":1}]`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.RerunChapter(context.Background(), env.owner, env.bookID, chapterIDs[0], ""); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy, updatedBy, createdAt, updatedAt := readAudit(
+		`SELECT created_by, updated_by, created_at, updated_at FROM scenes WHERE id = 'preserved-scene'`,
+	); createdBy != "legacy" || updatedBy != env.owner || createdAt != "2000-01-01T00:00:00Z" || updatedAt == "2000-01-01T00:00:00Z" {
+		t.Fatalf("scenes 保留行更新审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
 	}
 }
 
@@ -504,7 +597,7 @@ func TestSceneEditPrecedenceAndStale(t *testing.T) {
 	title := "人工标题"
 	content := "人工校正事件"
 	overrides := SceneOverrides{Title: &title, Events: []EventOverride{{Content: &content}}}
-	view, err := env.svc.UpdateSceneEdit(context.Background(), env.bookID, scene.ID, scene.SourceSHA, overrides)
+	view, err := env.svc.UpdateSceneEdit(context.Background(), env.owner, env.bookID, scene.ID, scene.SourceSHA, overrides)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -515,12 +608,12 @@ func TestSceneEditPrecedenceAndStale(t *testing.T) {
 		t.Fatalf("新校正不应标记失效")
 	}
 
-	_, err = env.svc.UpdateSceneEdit(context.Background(), env.bookID, scene.ID, "stale-sha", overrides)
+	_, err = env.svc.UpdateSceneEdit(context.Background(), env.owner, env.bookID, scene.ID, "stale-sha", overrides)
 	if code := errorCode(t, err); code != "EDIT_STALE" {
 		t.Fatalf("过期基线 errorCode = %s", code)
 	}
 	badTitle := ""
-	_, err = env.svc.UpdateSceneEdit(context.Background(), env.bookID, scene.ID, scene.SourceSHA,
+	_, err = env.svc.UpdateSceneEdit(context.Background(), env.owner, env.bookID, scene.ID, scene.SourceSHA,
 		SceneOverrides{Title: &badTitle})
 	if code := errorCode(t, err); code != "INVALID_INPUT" {
 		t.Fatalf("非法标题 errorCode = %s", code)
@@ -553,7 +646,7 @@ func TestRerunChapterBypassesCacheAndInvalidatesEdits(t *testing.T) {
 		t.Fatalf("场景目录 = %+v, err = %v", catalog, err)
 	}
 	title := "人工标题"
-	if _, err := env.svc.UpdateSceneEdit(context.Background(), env.bookID, catalog.Scenes[0].ID,
+	if _, err := env.svc.UpdateSceneEdit(context.Background(), env.owner, env.bookID, catalog.Scenes[0].ID,
 		catalog.Scenes[0].SourceSHA, SceneOverrides{Title: &title}); err != nil {
 		t.Fatal(err)
 	}

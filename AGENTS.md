@@ -46,6 +46,7 @@ docs/              # 需求（PRD）与工程契约（subsystems）
 - 不改与当前任务无关的代码；不擅自删除已有功能；不擅自改数据库结构（确需变更走新增迁移）。
 - **不擅自修改架构；确需调整先说明原因与影响，获确认后实施。**
 - 分层：handler 只做鉴权入口/归属校验/参数校验；业务在 service；SQL 集中在域仓储；跨域通用逻辑放基础设施包（httpx/store/appdir/applog）。
+- 业务写 SQL 必须显式写审计字段（`created_by`/`updated_by`/`created_at`/`updated_at`）：actor 沿 handler → service → 仓储显式传参，后台任务用任务行 `owner_id`；不得用请求 context 传递。详见 [docs/database.md](docs/database.md)。
 - API 统一前缀 `/api/v1`，响应信封 `{code,message,data,errorCode,timestamp}`（本期无流式端点；新增豁免须在 docs/api.md 登记）；前端只经 `web/src/api/http.ts` 请求。
 - 业务错误统一 `httpx.Error{Status, Code, Message}`（大写下划线机器码 + 中文提示）；handler 不得返回裸错误字符串。
 - 默认不写注释；只在"为什么"不明显时写一行；注释与提交信息用中文。
@@ -64,6 +65,7 @@ docs/              # 需求（PRD）与工程契约（subsystems）
 - 卡片分组（连续场景合并/拆组/命名）**仅服务故事板**，不改分析数据；泳道与分组有人工校正层，重新生成后旧校正失效。
 - 书籍接口先归属校验；首账号后注册关闭。
 - 灵感碎片是账号级独立数据，不关联书籍，不参与分析/缓存/故事板数据流；CRUD 零模型调用。
+- 审计字段（0010）覆盖 14 张业务表：创建/更新记录 actor 与 UTC 时间，删除不留痕；字段只入库，不暴露 API/UI；`sessions`、`analysis_cache`、`schema_migrations` 不在范围。
 - AI 运行时直连 DeepSeek API；dsh/pi 仅开发期工具（见 [docs/architecture.md](docs/architecture.md)）。
 
 ## 6. AI Agent 规则

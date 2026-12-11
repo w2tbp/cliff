@@ -20,7 +20,7 @@
 
 | 子系统 | 文档 | 状态 |
 | --- | --- | --- |
-| 存储与迁移 | [storage.md](storage.md) | 已实现（迁移 0001–0009） |
+| 存储与迁移 | [storage.md](storage.md) | 已实现（迁移 0001–0010） |
 | Web 外壳（路由/信封/SPA） | [web-shell.md](web-shell.md) | 已实现 |
 | 认证与安全 | [auth.md](auth.md) | 已实现 |
 | 书籍与导入 | [manuscript.md](manuscript.md) | 已实现 |

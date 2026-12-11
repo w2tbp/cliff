@@ -47,6 +47,26 @@ func errorCode(t *testing.T, err error) string {
 	return businessError.Code
 }
 
+func TestBookAuditFields(t *testing.T) {
+	env := newTestEnv(t)
+	book, err := env.svc.Create(context.Background(), env.ownerA, "审计书", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var createdBy, updatedBy, createdAt, updatedAt string
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM books WHERE id = $1`, book.ID).
+		Scan(&createdBy, &updatedBy, &createdAt, &updatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy != env.ownerA || updatedBy != env.ownerA {
+		t.Fatalf("books actor = %q/%q, want %q", createdBy, updatedBy, env.ownerA)
+	}
+	if createdAt != book.CreatedAt || updatedAt != book.CreatedAt {
+		t.Fatalf("books 时间 = %q/%q, want %q", createdAt, updatedAt, book.CreatedAt)
+	}
+}
+
 func TestBookCRUDAndOwnership(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()

@@ -78,7 +78,7 @@ func (s *Service) buildScenePlan(ctx context.Context, bookID string) ([]manuscri
 	return chapters, plans, warnings, nil
 }
 
-func (s *Service) rebuildScenes(ctx context.Context, bookID string) error {
+func (s *Service) rebuildScenes(ctx context.Context, actorID, bookID string) error {
 	chapters, plans, _, err := s.buildScenePlan(ctx, bookID)
 	if err != nil {
 		return err
@@ -135,7 +135,7 @@ func (s *Service) rebuildScenes(ctx context.Context, bookID string) error {
 	for i := range preserved {
 		preserved[i].Ordinal = len(newScenes) + i + 1
 	}
-	return s.repo.rebuildScenes(ctx, bookID, replaced, newScenes, preserved)
+	return s.repo.rebuildScenes(ctx, bookID, replaced, newScenes, preserved, actorID, now)
 }
 
 func sceneSourceSHA(segments []Segment, analysis SceneAnalysis) string {
@@ -263,7 +263,7 @@ func (s *Service) sceneView(ctx context.Context, bookID string, row sceneRow,
 	return view, nil
 }
 
-func (s *Service) UpdateSceneEdit(ctx context.Context, bookID, sceneID, baseSHA string, overrides SceneOverrides) (SceneView, error) {
+func (s *Service) UpdateSceneEdit(ctx context.Context, actorID, bookID, sceneID, baseSHA string, overrides SceneOverrides) (SceneView, error) {
 	row, found, err := s.repo.findScene(ctx, bookID, sceneID)
 	if err != nil {
 		return SceneView{}, err
@@ -291,7 +291,7 @@ func (s *Service) UpdateSceneEdit(ctx context.Context, bookID, sceneID, baseSHA 
 	if err != nil {
 		return SceneView{}, err
 	}
-	if err := s.repo.putEdit(ctx, row.ID, string(encoded), baseSHA, formatTime()); err != nil {
+	if err := s.repo.putEdit(ctx, row.ID, string(encoded), baseSHA, formatTime(), actorID); err != nil {
 		return SceneView{}, err
 	}
 	return s.sceneWithChapters(ctx, bookID, row)

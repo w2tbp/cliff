@@ -121,7 +121,7 @@ type chapterSpan struct {
 
 func (e *testEnv) seed(text string, spans []chapterSpan) []string {
 	e.t.Helper()
-	if _, err := e.ms.Import(context.Background(), e.bookID, "book.txt", []byte(text), "", false); err != nil {
+	if _, err := e.ms.Import(context.Background(), e.owner, e.bookID, "book.txt", []byte(text), "", false); err != nil {
 		e.t.Fatal(err)
 	}
 	ids := make([]string, 0, len(spans))
@@ -301,7 +301,7 @@ func TestGenerateEditAndStale(t *testing.T) {
 	}
 
 	title := "改标题"
-	if _, err := env.analysisSvc.UpdateSceneEdit(context.Background(), env.bookID, s0.ID,
+	if _, err := env.analysisSvc.UpdateSceneEdit(context.Background(), env.owner, env.bookID, s0.ID,
 		s0.SourceSHA, analysis.SceneOverrides{Title: &title}); err != nil {
 		t.Fatal(err)
 	}
@@ -317,6 +317,79 @@ func TestGenerateEditAndStale(t *testing.T) {
 	if restored.Board == nil || restored.Board.EditedAt != nil || len(restored.Board.Groups) != 0 ||
 		restored.Board.Scenes[0].Lane != "l1" {
 		t.Fatalf("恢复自动标注失败: %+v", restored.Board)
+	}
+}
+
+func TestAuditFieldsForStoryboardWrites(t *testing.T) {
+	env := newTestEnv(t)
+	if _, err := env.db.Exec(
+		"INSERT INTO accounts(id, username, password_hash, created_at) VALUES('legacy', 'legacy', 'hash', '2026-12-03T00:00:00Z')"); err != nil {
+		t.Fatal(err)
+	}
+	text := "开端正文。开端冲突。\n\n发展正文。发展冲突。"
+	first := "开端正文。开端冲突。\n\n"
+	env.seed(text, []chapterSpan{{"开端", 0, len(first)}, {"发展", len(first), len(text)}})
+	env.runAnalysis()
+	env.boardAI.chatFn = func(context.Context, int, string, string) (ai.Reply, error) {
+		return boardReply(lanesOf("主线", "暗线"), assignmentsFor([]int{1, 2}, []string{"l1", "l2"})), nil
+	}
+	started := env.start(nil, "")
+	task := env.waitTask(TaskSucceeded)
+	if started.ID != task.ID {
+		t.Fatalf("任务 id = %s / %s", started.ID, task.ID)
+	}
+
+	var createdBy, updatedBy, createdAt, updatedAt string
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM storyboard_tasks WHERE id = $1`, task.ID).
+		Scan(&createdBy, &updatedBy, &createdAt, &updatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy != env.owner || updatedBy != env.owner || createdAt == "" || updatedAt == "" {
+		t.Fatalf("storyboard_tasks 审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+
+	catalog, err := env.analysisSvc.Scenes(context.Background(), env.bookID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s0, s1 := catalog.Scenes[0], catalog.Scenes[1]
+	editInput := EditInput{
+		Lanes: []LaneEdit{{ID: "l1", Name: "主线剧情"}, {ID: "l2", Name: "感情线"}},
+		Assignments: []AssignmentEdit{
+			{SceneID: s0.ID, Lane: "l2"}, {SceneID: s1.ID, Lane: "l2"},
+		},
+	}
+	if _, err := env.svc.Edit(context.Background(), env.owner, env.bookID, editInput); err != nil {
+		t.Fatal(err)
+	}
+	var editedAt string
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at, edited_at FROM storyboard_edits WHERE book_id = $1`,
+		env.bookID).Scan(&createdBy, &updatedBy, &createdAt, &updatedAt, &editedAt); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy != env.owner || updatedBy != env.owner || createdAt == "" || createdAt != updatedAt || updatedAt != editedAt {
+		t.Fatalf("storyboard_edits 创建审计 = %s/%s/%s/%s (edited_at %s)",
+			createdBy, updatedBy, createdAt, updatedAt, editedAt)
+	}
+	if _, err := env.db.Exec(`
+		UPDATE storyboard_edits SET created_at = '2000-01-01T00:00:00Z', updated_at = '2000-01-01T00:00:00Z',
+			updated_by = 'legacy' WHERE book_id = $1`, env.bookID); err != nil {
+		t.Fatal(err)
+	}
+	editInput.Lanes[0].Name = "更名主线"
+	if _, err := env.svc.Edit(context.Background(), env.owner, env.bookID, editInput); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM storyboard_edits WHERE book_id = $1`,
+		env.bookID).Scan(&createdBy, &updatedBy, &createdAt, &updatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy != env.owner || updatedBy != env.owner || createdAt != "2000-01-01T00:00:00Z" ||
+		updatedAt == "2000-01-01T00:00:00Z" {
+		t.Fatalf("storyboard_edits 更新审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
 	}
 }
 

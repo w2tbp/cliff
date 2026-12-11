@@ -2,7 +2,7 @@
 
 PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无 ORM。迁移为自写嵌入式方案：`internal/store/migrations/NNNN-*.sql` 按序应用，`schema_migrations` 记录版本、文件校验和与应用时间（见 [storage.md](subsystems/storage.md)）。
 
-> 状态：`0001`–`0009` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景、故事板、模型候选列表、灵感碎片、原文与工作文本）。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
+> 状态：`0001`–`0010` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景、故事板、模型候选列表、灵感碎片、原文与工作文本、审计字段）。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
 
 ## 迁移机制
 
@@ -94,6 +94,20 @@ PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无
 - 章节偏移是 `working` 的 UTF-8 字节偏移；章节读取用 `substr(working, start+1, end-start)` 在库内切片，避免把整段文本传到应用层。
 - `substr` 只减少网络传输量；PostgreSQL 仍需在服务端解压（detoast）完整的 `working` 值，大文本读取的 CPU/IO 成本不可避免。
 
+### 0010 审计字段（已实现）
+
+| 表 | 说明 |
+| --- | --- |
+| 14 张业务表 | 统一增加 `created_by`、`updated_by`（`TEXT NULL REFERENCES accounts(id) ON DELETE SET NULL`）与 `created_at`、`updated_at`（`TEXT NOT NULL`，UTC RFC3339） |
+
+- 覆盖：accounts、books、sources、chapters、model_settings、analysis_tasks、chapter_analyses、scenes、scene_edits、storyboard_tasks、storyboard_edits、model_options、inspirations、source_texts。
+- 不在范围：`schema_migrations`（迁移元数据）、`sessions`（会话凭证，随登录/过期高频增删）、`analysis_cache`（纯派生缓存，无人工写入语义）。
+- actor 语义：`created_by` 是插入该行的账号，`updated_by` 是最后一次更新该行的账号；HTTP 请求取当前登录账号，后台分析/故事板任务取任务归属账号（`owner_id`）。`accounts` 来自自助注册，没有上游账号，两列保持 NULL。
+- 时间语义：`created_at` 在插入时写入后不再变化，`updated_at` 每次更新刷新；应用侧统一 `time.Now().UTC().Format(time.RFC3339)`，与既有 `TEXT` 时间约定一致。
+- 只入库：审计字段不进入 API DTO 与前端；删除是硬删除，四字段不记录删除事件。后续如需删除/登录等行为审计，另建 `audit_events`，不扩展这四列。
+- 回填策略：先加可空时间列，用既有时间/归属代理回填后再 `SET NOT NULL`。主要代理：books/sources/chapters/scenes/source_texts 的 actor 取所属书籍 `owner_id`；analysis_tasks/chapter_analyses/scenes 的 actor 取任务 `owner_id`；storyboard_tasks 取 `owner_id`；model_settings/model_options 取 `user_id`；inspirations 取 `owner_id`；scene_edits/storyboard_edits 取所属书籍 `owner_id`。时间代理：scene_edits/storyboard_edits 用 `edited_at`，sources 用 `imported_at`（updated 取 `COALESCE(split_at, imported_at)`），chapters 用来源 `imported_at` 或书籍 `created_at`，其余沿用原 `created_at`/`updated_at`。
+- 偏差说明：设计稿曾建议时间列不加数据库默认值；迁移最终为 `created_at`/`updated_at` 保留了 `to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')` 默认值。应用写入仍显式赋值，默认值只兜底测试夹具与手工 SQL，避免直插新行因 NOT NULL 失败。
+
 ## 关键语义（改代码前必读）
 
 - **chapter_id 无外键是刻意设计**：章节可被删除/重切，下游分析/场景保留，按"未关联章节"展示。不要"修复"成外键级联。
@@ -107,4 +121,5 @@ PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无
 - **反馈重跑**：绕缓存、一次性、留档（history_json）、计入花费；成功后旧校正失效。
 - **删书**：级联删行（含 `sources`、`source_texts`、`chapters`）+ 按 cache_key 清 analysis_cache；原文随 `source_texts` 行一起删除，不再有 texts 目录。
 - **灵感碎片**：账号级独立数据，不进入书籍归属链；标签以 JSON 数组存储，读取失败按错误处理，不当作空标签。
+- **审计字段写入**：新增/修改业务行的 SQL 必须显式写 `created_by`/`updated_by` 与 `created_at`/`updated_at`（插入时两 actor 相同，更新只改 `updated_by`/`updated_at`）；actor 沿 handler → service → 仓储参数传递，后台任务使用任务行 `owner_id`。不要依赖数据库默认 actor（没有默认值），也不要用请求 context 取 actor（后台任务会丢上下文）。
 - 不设知识库/报告表（2026-12-03 砍出本期）。

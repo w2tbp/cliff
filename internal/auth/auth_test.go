@@ -163,6 +163,27 @@ func registerUser(t *testing.T, handler http.Handler, username, password string)
 	return sessionCookie(t, result.rec), password, account
 }
 
+func TestAccountAuditFields(t *testing.T) {
+	svc := newTestService(t, testConfig(t, nil))
+	account, err := svc.Register(context.Background(), "audit_admin", "password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var createdAt, updatedAt, createdBy, updatedBy string
+	if err := svc.repo.db.QueryRow(`
+		SELECT created_at, updated_at, COALESCE(created_by, ''), COALESCE(updated_by, '')
+		FROM accounts WHERE id = $1`, account.ID).
+		Scan(&createdAt, &updatedAt, &createdBy, &updatedBy); err != nil {
+		t.Fatal(err)
+	}
+	if createdAt == "" || updatedAt != createdAt {
+		t.Fatalf("账号时间审计 = %q/%q, want updated_at = created_at", createdAt, updatedAt)
+	}
+	if createdBy != "" || updatedBy != "" {
+		t.Fatalf("账号 actor = %q/%q, want 空", createdBy, updatedBy)
+	}
+}
+
 func TestRegisterLoginLogoutFlow(t *testing.T) {
 	_, handler := newTestHandler(t, testConfig(t, nil))
 	cookie, _, account := registerUser(t, handler, "Admin_1", "password123")

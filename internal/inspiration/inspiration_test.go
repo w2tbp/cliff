@@ -47,6 +47,41 @@ func errorCode(t *testing.T, err error) string {
 	return businessError.Code
 }
 
+func TestInspirationAuditFields(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	item, err := env.svc.Create(ctx, env.ownerA, "审计灵感", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var createdBy, updatedBy, createdAt, updatedAt string
+	read := func() (string, string, string, string) {
+		t.Helper()
+		var values [4]string
+		if err := env.db.QueryRow(`
+			SELECT created_by, updated_by, created_at, updated_at FROM inspirations WHERE id = $1`, item.ID).
+			Scan(&values[0], &values[1], &values[2], &values[3]); err != nil {
+			t.Fatal(err)
+		}
+		return values[0], values[1], values[2], values[3]
+	}
+	createdBy, updatedBy, createdAt, updatedAt = read()
+	if createdBy != env.ownerA || updatedBy != env.ownerA || createdAt != item.CreatedAt || updatedAt != item.UpdatedAt {
+		t.Fatalf("创建审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+	if _, err := env.db.Exec(
+		"UPDATE inspirations SET updated_at = '2000-01-01T00:00:00Z', updated_by = $2 WHERE id = $1", item.ID, env.ownerB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.Update(ctx, env.ownerA, item.ID, "更新后的灵感", nil); err != nil {
+		t.Fatal(err)
+	}
+	createdBy, updatedBy, createdAt, updatedAt = read()
+	if createdBy != env.ownerA || updatedBy != env.ownerA || createdAt != item.CreatedAt || updatedAt == "2000-01-01T00:00:00Z" {
+		t.Fatalf("更新审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+}
+
 func TestInspirationCRUDAndOwnership(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()

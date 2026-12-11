@@ -23,23 +23,25 @@ func newTextStore(db *store.DB) textStore {
 
 // upsertTx 与来源元数据在同一事务内写入原文与工作文本。
 func (t textStore) upsertTx(ctx context.Context, tx *sql.Tx, bookID string,
-	original, working []byte, updatedAt string) error {
+	original, working []byte, updatedAt, actorID string) error {
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO source_texts(book_id, original, working, updated_at)
-		VALUES($1, $2, $3, $4)
+		INSERT INTO source_texts(book_id, original, working, updated_at, created_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $4, NULLIF($5, ''), NULLIF($5, ''))
 		ON CONFLICT(book_id) DO UPDATE SET
 			original = excluded.original,
 			working = excluded.working,
-			updated_at = excluded.updated_at`,
-		bookID, original, working, updatedAt)
+			updated_at = excluded.updated_at,
+			updated_by = excluded.updated_by`,
+		bookID, original, working, updatedAt, actorID)
 	return err
 }
 
 func (t textStore) updateWorkingTx(ctx context.Context, tx *sql.Tx, bookID string,
-	working []byte, updatedAt string) error {
-	result, err := tx.ExecContext(ctx,
-		"UPDATE source_texts SET working = $2, updated_at = $3 WHERE book_id = $1",
-		bookID, working, updatedAt)
+	working []byte, updatedAt, actorID string) error {
+	result, err := tx.ExecContext(ctx, `
+		UPDATE source_texts SET working = $2, updated_at = $3, updated_by = NULLIF($4, '')
+		WHERE book_id = $1`,
+		bookID, working, updatedAt, actorID)
 	if err != nil {
 		return err
 	}
