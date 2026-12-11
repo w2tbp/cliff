@@ -307,7 +307,7 @@ func TestAuditFieldsForAnalysisWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := "他走进屋子，看见桌上有一封信。"
-	env.seed(text, []chapterSpan{{title: "审计章", start: 0, end: len(text)}})
+	chapterIDs := env.seed(text, []chapterSpan{{title: "审计章", start: 0, end: len(text)}})
 	env.fake.chatFn = func(context.Context, int, string, string) (ai.Reply, error) {
 		return scenesReply(sceneJSON("", "推门而入", false, false)), nil
 	}
@@ -373,6 +373,23 @@ func TestAuditFieldsForAnalysisWrites(t *testing.T) {
 		`SELECT created_by, updated_by, created_at, updated_at FROM scene_edits WHERE scene_id = $1`, scene.ID)
 	if createdBy != env.owner || updatedBy != env.owner || createdAt != "2000-01-01T00:00:00Z" || updatedAt == "2000-01-01T00:00:00Z" {
 		t.Fatalf("scene_edits 更新审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+
+	if _, err := env.db.Exec(`
+		INSERT INTO scenes(id, book_id, ordinal, title, type, segments_json, analysis_json, source_sha,
+			created_at, updated_at, created_by, updated_by)
+		VALUES('preserved-scene', $1, 9, '旧场景', 'normal', $2, '{}', 'sha',
+			'2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z', 'legacy', 'legacy')`,
+		env.bookID, `[{"chapterId":"deleted-chapter","startOffset":0,"endOffset":1}]`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.RerunChapter(context.Background(), env.owner, env.bookID, chapterIDs[0], ""); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy, updatedBy, createdAt, updatedAt := readAudit(
+		`SELECT created_by, updated_by, created_at, updated_at FROM scenes WHERE id = 'preserved-scene'`,
+	); createdBy != "legacy" || updatedBy != env.owner || createdAt != "2000-01-01T00:00:00Z" || updatedAt == "2000-01-01T00:00:00Z" {
+		t.Fatalf("scenes 保留行更新审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
 	}
 }
 

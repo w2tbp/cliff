@@ -177,6 +177,10 @@ func TestKeyVault(t *testing.T) {
 
 func TestAuditFieldsForSettingsAndModelOptions(t *testing.T) {
 	env := newTestEnv(t, nil)
+	if _, err := env.db.Exec(
+		"INSERT INTO accounts(id, username, password_hash, created_at) VALUES('legacy', 'legacy', 'hash', '2026-12-03T00:00:00Z')"); err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	key := "sk-audit"
 	if _, err := env.svc.SaveSettings(ctx, "owner", SettingsInput{
@@ -194,6 +198,23 @@ func TestAuditFieldsForSettingsAndModelOptions(t *testing.T) {
 	if createdBy != "owner" || updatedBy != "owner" || createdAt == "" || createdAt != updatedAt {
 		t.Fatalf("model_settings 审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
 	}
+	if _, err := env.db.Exec(
+		"UPDATE model_settings SET updated_at = '2000-01-01T00:00:00Z', updated_by = 'legacy' WHERE user_id = 'owner'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.SaveSettings(ctx, "owner", SettingsInput{
+		BaseURL: "https://api.deepseek.com", Model: "deepseek-reasoner", InputPrice: 1, OutputPrice: 2,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM model_settings WHERE user_id = 'owner'`).
+		Scan(&createdBy, &updatedBy, &createdAt, &updatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy != "owner" || updatedBy != "owner" || createdAt == "" || updatedAt == "2000-01-01T00:00:00Z" {
+		t.Fatalf("model_settings 更新审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
 
 	if _, err := env.svc.AddModelOption(ctx, "owner", ModelOption{Model: "audit-model", InputPrice: 1, OutputPrice: 2}); err != nil {
 		t.Fatal(err)
@@ -205,6 +226,21 @@ func TestAuditFieldsForSettingsAndModelOptions(t *testing.T) {
 	}
 	if createdBy != "owner" || updatedBy != "owner" || createdAt == "" || createdAt != updatedAt {
 		t.Fatalf("model_options 审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+	if _, err := env.db.Exec(
+		"UPDATE model_options SET updated_at = '2000-01-01T00:00:00Z', updated_by = 'legacy' WHERE user_id = 'owner'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.DeleteModelOption(ctx, "owner", "audit-model"); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM model_options WHERE user_id = 'owner'`).
+		Scan(&createdBy, &updatedBy, &createdAt, &updatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy != "owner" || updatedBy != "owner" || createdAt == "" || updatedAt == "2000-01-01T00:00:00Z" {
+		t.Fatalf("model_options 更新审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
 	}
 }
 
