@@ -14,26 +14,27 @@ type repository struct {
 	db *store.DB
 }
 
-const taskSelect = `SELECT id, book_id, status, model, prompt_version, budget, estimate,
+const taskSelect = `SELECT id, book_id, owner_id, status, model, prompt_version, budget, estimate,
 	total_chapters, done_chapters, failed_chapters, input_tokens, output_tokens, cost,
 	error, created_at, updated_at FROM analysis_tasks`
 
 func scanTask(row interface{ Scan(...any) error }) (taskRow, error) {
 	var task taskRow
-	err := row.Scan(&task.ID, &task.BookID, &task.Status, &task.Model, &task.PromptVersion,
+	err := row.Scan(&task.ID, &task.BookID, &task.OwnerID, &task.Status, &task.Model, &task.PromptVersion,
 		&task.Budget, &task.Estimate, &task.TotalChapters, &task.DoneChapters,
 		&task.FailedChapters, &task.InputTokens, &task.OutputTokens, &task.Cost,
 		&task.Error, &task.CreatedAt, &task.UpdatedAt)
 	return task, err
 }
 
-func (r *repository) insertTask(ctx context.Context, task taskRow, ownerID string) error {
+func (r *repository) insertTask(ctx context.Context, task taskRow) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO analysis_tasks(id, book_id, owner_id, status, model, prompt_version, budget,
 			estimate, total_chapters, done_chapters, failed_chapters, input_tokens, output_tokens,
-			cost, error, created_at, updated_at)
-		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
-		task.ID, task.BookID, ownerID, task.Status, task.Model, task.PromptVersion, task.Budget,
+			cost, error, created_at, updated_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+			NULLIF($3, ''), NULLIF($3, ''))`,
+		task.ID, task.BookID, task.OwnerID, task.Status, task.Model, task.PromptVersion, task.Budget,
 		task.Estimate, task.TotalChapters, task.DoneChapters, task.FailedChapters,
 		task.InputTokens, task.OutputTokens, task.Cost, task.Error, task.CreatedAt, task.UpdatedAt)
 	return err
@@ -42,10 +43,11 @@ func (r *repository) insertTask(ctx context.Context, task taskRow, ownerID strin
 func (r *repository) updateTaskProgress(ctx context.Context, task taskRow) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE analysis_tasks SET status = $1, done_chapters = $2, failed_chapters = $3,
-			input_tokens = $4, output_tokens = $5, cost = $6, error = $7, updated_at = $8
-		WHERE id = $9`,
+			input_tokens = $4, output_tokens = $5, cost = $6, error = $7, updated_at = $8,
+			updated_by = NULLIF($9, '')
+		WHERE id = $10`,
 		task.Status, task.DoneChapters, task.FailedChapters, task.InputTokens,
-		task.OutputTokens, task.Cost, task.Error, task.UpdatedAt, task.ID)
+		task.OutputTokens, task.Cost, task.Error, task.UpdatedAt, task.OwnerID, task.ID)
 	return err
 }
 
@@ -80,27 +82,29 @@ func scanChapterAnalysis(row interface{ Scan(...any) error }) (chapterAnalysisRo
 	return analysis, err
 }
 
-func (r *repository) insertChapterAnalysis(ctx context.Context, row chapterAnalysisRow) error {
+func (r *repository) insertChapterAnalysis(ctx context.Context, row chapterAnalysisRow, actorID string) error {
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO chapter_analyses(id, task_id, book_id, chapter_id, chapter_sha, status,
 			attempts, cached, cache_key, result_json, raw_response, history_json, input_tokens,
-			output_tokens, elapsed_ms, error, updated_at)
-		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+			output_tokens, elapsed_ms, error, updated_at, created_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17,
+			NULLIF($18, ''), NULLIF($18, ''))`,
 		row.ID, row.TaskID, row.BookID, row.ChapterID, row.ChapterSHA, row.Status,
 		row.Attempts, row.Cached, row.CacheKey, row.ResultJSON, row.RawResponse, row.HistoryJSON,
-		row.InputTokens, row.OutputTokens, row.ElapsedMS, row.Error, row.UpdatedAt)
+		row.InputTokens, row.OutputTokens, row.ElapsedMS, row.Error, row.UpdatedAt, actorID)
 	return err
 }
 
-func (r *repository) updateChapterAnalysis(ctx context.Context, row chapterAnalysisRow) error {
+func (r *repository) updateChapterAnalysis(ctx context.Context, row chapterAnalysisRow, actorID string) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE chapter_analyses SET chapter_sha = $1, status = $2, attempts = $3, cached = $4,
 			cache_key = $5, result_json = $6, raw_response = $7, history_json = $8, input_tokens = $9,
-			output_tokens = $10, elapsed_ms = $11, error = $12, updated_at = $13
-		WHERE id = $14`,
+			output_tokens = $10, elapsed_ms = $11, error = $12, updated_at = $13,
+			updated_by = NULLIF($14, '')
+		WHERE id = $15`,
 		row.ChapterSHA, row.Status, row.Attempts, row.Cached, row.CacheKey, row.ResultJSON,
 		row.RawResponse, row.HistoryJSON, row.InputTokens, row.OutputTokens, row.ElapsedMS,
-		row.Error, row.UpdatedAt, row.ID)
+		row.Error, row.UpdatedAt, actorID, row.ID)
 	return err
 }
 
@@ -208,7 +212,7 @@ func (r *repository) findScene(ctx context.Context, bookID, sceneID string) (sce
 }
 
 func (r *repository) rebuildScenes(ctx context.Context, bookID string, replaced []string,
-	newScenes, preserved []sceneRow) error {
+	newScenes, preserved []sceneRow, actorID, at string) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -229,16 +233,19 @@ func (r *repository) rebuildScenes(ctx context.Context, bookID string, replaced 
 		}
 	}
 	for _, scene := range preserved {
-		if _, err := tx.ExecContext(ctx, "UPDATE scenes SET ordinal = $1 WHERE id = $2", scene.Ordinal, scene.ID); err != nil {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE scenes SET ordinal = $1, updated_at = $2, updated_by = NULLIF($3, '') WHERE id = $4`,
+			scene.Ordinal, at, actorID, scene.ID); err != nil {
 			return err
 		}
 	}
 	for _, scene := range newScenes {
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO scenes(id, book_id, ordinal, title, type, segments_json, analysis_json, source_sha, created_at)
-			VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			INSERT INTO scenes(id, book_id, ordinal, title, type, segments_json, analysis_json, source_sha,
+				created_at, updated_at, created_by, updated_by)
+			VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, NULLIF($10, ''), NULLIF($10, ''))`,
 			scene.ID, scene.BookID, scene.Ordinal, scene.Title, scene.Type, scene.SegmentsJSON,
-			scene.AnalysisJSON, scene.SourceSHA, scene.CreatedAt); err != nil {
+			scene.AnalysisJSON, scene.SourceSHA, scene.CreatedAt, actorID); err != nil {
 			return err
 		}
 	}
@@ -256,12 +263,15 @@ func (r *repository) getEdit(ctx context.Context, sceneID string) (string, strin
 	return overrides, baseSHA, err == nil, err
 }
 
-func (r *repository) putEdit(ctx context.Context, sceneID, overrides, baseSHA, editedAt string) error {
+func (r *repository) putEdit(ctx context.Context, sceneID, overrides, baseSHA, editedAt, actorID string) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO scene_edits(scene_id, overrides_json, base_source_sha, edited_at) VALUES($1, $2, $3, $4)
+		INSERT INTO scene_edits(scene_id, overrides_json, base_source_sha, edited_at,
+			created_at, updated_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $4, $4, NULLIF($5, ''), NULLIF($5, ''))
 		ON CONFLICT(scene_id) DO UPDATE SET overrides_json = excluded.overrides_json,
-			base_source_sha = excluded.base_source_sha, edited_at = excluded.edited_at`,
-		sceneID, overrides, baseSHA, editedAt)
+			base_source_sha = excluded.base_source_sha, edited_at = excluded.edited_at,
+			updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+		sceneID, overrides, baseSHA, editedAt, actorID)
 	return err
 }
 

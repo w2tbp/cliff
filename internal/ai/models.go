@@ -114,9 +114,12 @@ func (r *settingsRepository) saveModelOptions(ctx context.Context, userID string
 	if err != nil {
 		return err
 	}
+	timestamp := time.Now().UTC().Format(time.RFC3339)
 	_, err = r.db.ExecContext(ctx, `
-		INSERT INTO model_options(user_id, models_json, updated_at) VALUES($1, $2, $3)
-		ON CONFLICT(user_id) DO UPDATE SET models_json = excluded.models_json, updated_at = excluded.updated_at`,
-		userID, string(raw), time.Now().UTC().Format(time.RFC3339))
+		INSERT INTO model_options(user_id, models_json, updated_at, created_at, created_by, updated_by)
+		VALUES($1, $2, $3, $3, $1, $1)
+		ON CONFLICT(user_id) DO UPDATE SET models_json = excluded.models_json,
+			updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+		userID, string(raw), timestamp)
 	return err
 }

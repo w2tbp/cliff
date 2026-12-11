@@ -1,6 +1,6 @@
 # 存储与迁移
 
-状态：已实现（PostgreSQL，迁移 0001–0009）。
+状态：已实现（PostgreSQL，迁移 0001–0010）。
 
 ## 责任与源码真相
 
@@ -34,5 +34,6 @@
 ## 验证
 
 - [internal/store/store_test.go](../../internal/store/store_test.go)：迁移版本与 checksum 记录、大小写不敏感唯一性、唯一冲突 SQLSTATE、外键级联、重开幂等、服务锁释放后重取、checksum 被篡改时拒绝启动。
+- [internal/store/audit_test.go](../../internal/store/audit_test.go)：0010 审计字段回填、账号删除 `SET NULL`、时间列默认值。
 - [internal/appdir/appdir_test.go](../../internal/appdir/appdir_test.go)：目录创建与布局。
 - 新增迁移必须带对应域集成测试（独立 schema 沙箱）；全量测试需本机 PostgreSQL 与 `CLIFF_TEST_DATABASE_URL`，见 [development.md](../development.md)。

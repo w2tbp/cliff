@@ -175,6 +175,39 @@ func TestKeyVault(t *testing.T) {
 	}
 }
 
+func TestAuditFieldsForSettingsAndModelOptions(t *testing.T) {
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	key := "sk-audit"
+	if _, err := env.svc.SaveSettings(ctx, "owner", SettingsInput{
+		BaseURL: "https://api.deepseek.com", Model: "deepseek-chat",
+		InputPrice: 1, OutputPrice: 2, APIKey: &key,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var createdBy, updatedBy, createdAt, updatedAt string
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM model_settings WHERE user_id = 'owner'`).
+		Scan(&createdBy, &updatedBy, &createdAt, &updatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy != "owner" || updatedBy != "owner" || createdAt == "" || createdAt != updatedAt {
+		t.Fatalf("model_settings 审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+
+	if _, err := env.svc.AddModelOption(ctx, "owner", ModelOption{Model: "audit-model", InputPrice: 1, OutputPrice: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM model_options WHERE user_id = 'owner'`).
+		Scan(&createdBy, &updatedBy, &createdAt, &updatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy != "owner" || updatedBy != "owner" || createdAt == "" || createdAt != updatedAt {
+		t.Fatalf("model_options 审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+}
+
 func TestSettingsLifecycle(t *testing.T) {
 	env := newTestEnv(t, nil)
 	ctx := context.Background()

@@ -36,9 +36,11 @@ func (r *repository) countAccounts(ctx context.Context) (int, error) {
 }
 
 func (r *repository) insertAccount(ctx context.Context, id, username, passwordHash string, createdAt time.Time) error {
+	stamp := formatTime(createdAt)
 	_, err := r.db.ExecContext(ctx,
-		"INSERT INTO accounts(id, username, password_hash, created_at) VALUES($1, $2, $3, $4)",
-		id, username, passwordHash, formatTime(createdAt))
+		`INSERT INTO accounts(id, username, password_hash, created_at, updated_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $5, NULL, NULL)`,
+		id, username, passwordHash, stamp, stamp)
 	return err
 }
 
@@ -60,8 +62,9 @@ func (r *repository) insertFirstAccount(ctx context.Context, id, username, passw
 		return false, nil
 	}
 	if _, err := tx.ExecContext(ctx,
-		"INSERT INTO accounts(id, username, password_hash, created_at) VALUES($1, $2, $3, $4)",
-		id, username, passwordHash, formatTime(createdAt)); err != nil {
+		`INSERT INTO accounts(id, username, password_hash, created_at, updated_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $5, NULL, NULL)`,
+		id, username, passwordHash, formatTime(createdAt), formatTime(createdAt)); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(); err != nil {

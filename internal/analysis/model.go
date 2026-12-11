@@ -188,6 +188,7 @@ type batchResult struct {
 type taskRow struct {
 	ID             string
 	BookID         string
+	OwnerID        string
 	Status         string
 	Model          string
 	PromptVersion  string

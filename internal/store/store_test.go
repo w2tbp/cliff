@@ -26,8 +26,8 @@ func TestMigrateRecordsVersions(t *testing.T) {
 		Scan(&count, &maxVersion); err != nil {
 		t.Fatal(err)
 	}
-	if count != 9 || maxVersion != 9 {
-		t.Fatalf("migrations count=%d max=%d, want 9/9", count, maxVersion)
+	if count != 10 || maxVersion != 10 {
+		t.Fatalf("migrations count=%d max=%d, want 10/10", count, maxVersion)
 	}
 	var empty int
 	if err := db.QueryRow("SELECT COUNT(*) FROM schema_migrations WHERE checksum = '' OR applied_at IS NULL").

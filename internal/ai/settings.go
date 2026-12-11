@@ -253,18 +253,21 @@ func (r *settingsRepository) findByUser(ctx context.Context, userID string) (set
 
 func (r *settingsRepository) upsert(ctx context.Context, row settingsRow) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO model_settings(user_id, base_url, model, input_price, output_price, key_cipher, key_nonce, updated_at)
-		VALUES($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO model_settings(user_id, base_url, model, input_price, output_price, key_cipher, key_nonce,
+			updated_at, created_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $8, $1, $1)
 		ON CONFLICT(user_id) DO UPDATE SET base_url = excluded.base_url, model = excluded.model,
 			input_price = excluded.input_price, output_price = excluded.output_price,
-			key_cipher = excluded.key_cipher, key_nonce = excluded.key_nonce, updated_at = excluded.updated_at`,
+			key_cipher = excluded.key_cipher, key_nonce = excluded.key_nonce,
+			updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
 		row.UserID, row.BaseURL, row.Model, row.InputPrice, row.OutputPrice, row.Cipher, row.Nonce, row.UpdatedAt)
 	return err
 }
 
 func (r *settingsRepository) clearKey(ctx context.Context, userID, updatedAt string) error {
 	_, err := r.db.ExecContext(ctx,
-		"UPDATE model_settings SET key_cipher = NULL, key_nonce = NULL, updated_at = $1 WHERE user_id = $2",
-		updatedAt, userID)
+		`UPDATE model_settings SET key_cipher = NULL, key_nonce = NULL, updated_at = $1, updated_by = $2
+		WHERE user_id = $3`,
+		updatedAt, userID, userID)
 	return err
 }

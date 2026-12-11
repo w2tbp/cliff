@@ -74,10 +74,115 @@ func readOriginal(env *testEnv, bookID string) ([]byte, error) {
 	return data, err
 }
 
+func TestAuditFieldsForManuscriptWrites(t *testing.T) {
+	env := newTestEnv(t)
+	if _, err := env.db.Exec(
+		"INSERT INTO accounts(id, username, password_hash, created_at) VALUES('legacy', 'legacy', 'hash', '2026-12-03T00:00:00Z')"); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	text := "第一章 开端\n正常正文。\n天才一秒记住本站域名 www.example.com\n"
+	if _, err := env.svc.Import(ctx, env.owner, env.bookID, "audit.txt", []byte(text), "", false); err != nil {
+		t.Fatal(err)
+	}
+
+	var createdBy, updatedBy, createdAt, updatedAt string
+	readSource := func() (string, string, string, string) {
+		t.Helper()
+		var values [4]string
+		if err := env.db.QueryRow(`
+			SELECT created_by, updated_by, created_at, updated_at FROM sources WHERE book_id = $1`, env.bookID).
+			Scan(&values[0], &values[1], &values[2], &values[3]); err != nil {
+			t.Fatal(err)
+		}
+		return values[0], values[1], values[2], values[3]
+	}
+	createdBy, updatedBy, createdAt, updatedAt = readSource()
+	if createdBy != env.owner || updatedBy != env.owner || createdAt == "" || createdAt != updatedAt {
+		t.Fatalf("sources 导入审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+
+	var textCreatedBy, textUpdatedBy, textCreatedAt, textUpdatedAt string
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM source_texts WHERE book_id = $1`, env.bookID).
+		Scan(&textCreatedBy, &textUpdatedBy, &textCreatedAt, &textUpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if textCreatedBy != env.owner || textUpdatedBy != env.owner || textCreatedAt == "" || textCreatedAt != textUpdatedAt {
+		t.Fatalf("source_texts 导入审计 = %s/%s/%s/%s",
+			textCreatedBy, textUpdatedBy, textCreatedAt, textUpdatedAt)
+	}
+
+	if _, _, err := env.svc.Split(ctx, env.owner, env.bookID); err != nil {
+		t.Fatal(err)
+	}
+	var chapterCreatedBy, chapterUpdatedBy, chapterCreatedAt, chapterUpdatedAt string
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM chapters
+		WHERE book_id = $1 ORDER BY position LIMIT 1`, env.bookID).
+		Scan(&chapterCreatedBy, &chapterUpdatedBy, &chapterCreatedAt, &chapterUpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if chapterCreatedBy != env.owner || chapterUpdatedBy != env.owner ||
+		chapterCreatedAt == "" || chapterCreatedAt != chapterUpdatedAt {
+		t.Fatalf("chapters 切章审计 = %s/%s/%s/%s",
+			chapterCreatedBy, chapterUpdatedBy, chapterCreatedAt, chapterUpdatedAt)
+	}
+
+	var chapterID string
+	if err := env.db.QueryRow("SELECT id FROM chapters WHERE book_id = $1 ORDER BY position LIMIT 1",
+		env.bookID).Scan(&chapterID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.db.Exec(
+		"UPDATE chapters SET updated_at = '2000-01-01T00:00:00Z', updated_by = 'legacy' WHERE id = $1", chapterID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.RenameChapter(ctx, env.owner, env.bookID, chapterID, "新标题"); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM chapters WHERE id = $1`, chapterID).
+		Scan(&chapterCreatedBy, &chapterUpdatedBy, &chapterCreatedAt, &chapterUpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if chapterCreatedBy != env.owner || chapterUpdatedBy != env.owner ||
+		chapterCreatedAt == "" || chapterUpdatedAt == "2000-01-01T00:00:00Z" {
+		t.Fatalf("chapters 更新审计 = %s/%s/%s/%s",
+			chapterCreatedBy, chapterUpdatedBy, chapterCreatedAt, chapterUpdatedAt)
+	}
+
+	if _, err := env.db.Exec(
+		"UPDATE sources SET updated_at = '2000-01-01T00:00:00Z', updated_by = 'legacy' WHERE book_id = $1", env.bookID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.db.Exec(
+		"UPDATE source_texts SET updated_at = '2000-01-01T00:00:00Z', updated_by = 'legacy' WHERE book_id = $1", env.bookID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := env.svc.CleaningApply(ctx, env.owner, env.bookID, nil); err != nil {
+		t.Fatal(err)
+	}
+	createdBy, updatedBy, createdAt, updatedAt = readSource()
+	if createdBy != env.owner || updatedBy != env.owner || createdAt == "" || updatedAt == "2000-01-01T00:00:00Z" {
+		t.Fatalf("sources 清洗审计 = %s/%s/%s/%s", createdBy, updatedBy, createdAt, updatedAt)
+	}
+	if err := env.db.QueryRow(`
+		SELECT created_by, updated_by, created_at, updated_at FROM source_texts WHERE book_id = $1`, env.bookID).
+		Scan(&textCreatedBy, &textUpdatedBy, &textCreatedAt, &textUpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if textCreatedBy != env.owner || textUpdatedBy != env.owner ||
+		textCreatedAt == "" || textUpdatedAt == "2000-01-01T00:00:00Z" {
+		t.Fatalf("source_texts 清洗审计 = %s/%s/%s/%s",
+			textCreatedBy, textUpdatedBy, textCreatedAt, textUpdatedAt)
+	}
+}
+
 func TestImportUTF8Text(t *testing.T) {
 	env := newTestEnv(t)
 	input := "\uFEFF第一章 开端\r\n\r\n少年推开木门。\r\n"
-	view, err := env.svc.Import(context.Background(), env.bookID, "story.txt", []byte(input), "", false)
+	view, err := env.svc.Import(context.Background(), env.owner, env.bookID, "story.txt", []byte(input), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +213,7 @@ func TestImportUTF8Text(t *testing.T) {
 		t.Fatalf("book status = %+v, err = %v", after, err)
 	}
 
-	if _, err := env.svc.Import(context.Background(), env.bookID, "story.txt", []byte(input), "", false); errorCode(t, err) != "IMPORT_EXISTS" {
+	if _, err := env.svc.Import(context.Background(), env.owner, env.bookID, "story.txt", []byte(input), "", false); errorCode(t, err) != "IMPORT_EXISTS" {
 		t.Fatalf("重复导入应 409，得到 %v", err)
 	}
 }
@@ -120,7 +225,7 @@ func TestImportGBKAndEncodingErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := env.svc.Import(context.Background(), env.bookID, "gbk.txt", encoded, "", false)
+	view, err := env.svc.Import(context.Background(), env.owner, env.bookID, "gbk.txt", encoded, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,16 +237,16 @@ func TestImportGBKAndEncodingErrors(t *testing.T) {
 	}
 
 	env2 := newTestEnv(t)
-	explicit, err := env2.svc.Import(context.Background(), env2.bookID, "gbk.txt", encoded, "gbk", false)
+	explicit, err := env2.svc.Import(context.Background(), env2.owner, env2.bookID, "gbk.txt", encoded, "gbk", false)
 	if err != nil || explicit.Encoding != "GBK" {
 		t.Fatalf("显式 GBK view = %+v, err = %v", explicit, err)
 	}
 
 	env3 := newTestEnv(t)
-	if _, err := env3.svc.Import(context.Background(), env3.bookID, "gbk.txt", encoded, "UTF-8", false); errorCode(t, err) != "ENCODING_MISMATCH" {
+	if _, err := env3.svc.Import(context.Background(), env3.owner, env3.bookID, "gbk.txt", encoded, "UTF-8", false); errorCode(t, err) != "ENCODING_MISMATCH" {
 		t.Fatalf("编码不符应 400，得到 %v", err)
 	}
-	if _, err := env3.svc.Import(context.Background(), env3.bookID, "a.txt", []byte("text"), "BIG5", false); errorCode(t, err) != "UNSUPPORTED_ENCODING" {
+	if _, err := env3.svc.Import(context.Background(), env3.owner, env3.bookID, "a.txt", []byte("text"), "BIG5", false); errorCode(t, err) != "UNSUPPORTED_ENCODING" {
 		t.Fatalf("不支持编码应 400，得到 %v", err)
 	}
 }
@@ -149,17 +254,17 @@ func TestImportGBKAndEncodingErrors(t *testing.T) {
 func TestImportValidation(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
-	if _, err := env.svc.Import(ctx, env.bookID, "a.pdf", []byte("x"), "", false); errorCode(t, err) != "UNSUPPORTED_FILE" {
+	if _, err := env.svc.Import(ctx, env.owner, env.bookID, "a.pdf", []byte("x"), "", false); errorCode(t, err) != "UNSUPPORTED_FILE" {
 		t.Fatalf("扩展名应 400，得到 %v", err)
 	}
-	if _, err := env.svc.Import(ctx, env.bookID, "a.txt", nil, "", false); errorCode(t, err) != "EMPTY_FILE" {
+	if _, err := env.svc.Import(ctx, env.owner, env.bookID, "a.txt", nil, "", false); errorCode(t, err) != "EMPTY_FILE" {
 		t.Fatalf("空文件应 400，得到 %v", err)
 	}
-	if _, err := env.svc.Import(ctx, env.bookID, "a.txt", []byte(" \n\r\n"), "", false); errorCode(t, err) != "EMPTY_FILE" {
+	if _, err := env.svc.Import(ctx, env.owner, env.bookID, "a.txt", []byte(" \n\r\n"), "", false); errorCode(t, err) != "EMPTY_FILE" {
 		t.Fatalf("空白文本应 400，得到 %v", err)
 	}
 	large := bytes.Repeat([]byte("a"), maxFileBytes+1)
-	if _, err := env.svc.Import(ctx, env.bookID, "a.txt", large, "", false); errorCode(t, err) != "FILE_TOO_LARGE" {
+	if _, err := env.svc.Import(ctx, env.owner, env.bookID, "a.txt", large, "", false); errorCode(t, err) != "FILE_TOO_LARGE" {
 		t.Fatalf("超限应 413，得到 %v", err)
 	}
 	if _, err := env.svc.Source(ctx, "missing-book"); errorCode(t, err) != "NO_SOURCE" {
@@ -170,7 +275,7 @@ func TestImportValidation(t *testing.T) {
 func TestReplaceImportClearsChapters(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
-	first, err := env.svc.Import(ctx, env.bookID, "v1.txt", []byte("第一版正文内容。"), "", false)
+	first, err := env.svc.Import(ctx, env.owner, env.bookID, "v1.txt", []byte("第一版正文内容。"), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +284,7 @@ func TestReplaceImportClearsChapters(t *testing.T) {
 		VALUES('chapter-1', $1, 0, '第一章', 0, 5, 5, 'sha', 'high', '')`, env.bookID); err != nil {
 		t.Fatal(err)
 	}
-	second, err := env.svc.Import(ctx, env.bookID, "v2.txt", []byte("第二版正文内容。"), "", true)
+	second, err := env.svc.Import(ctx, env.owner, env.bookID, "v2.txt", []byte("第二版正文内容。"), "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +306,7 @@ func TestReplaceImportClearsChapters(t *testing.T) {
 func TestPreviewLimitedTo500Runes(t *testing.T) {
 	env := newTestEnv(t)
 	text := strings.Repeat("文", 600)
-	view, err := env.svc.Import(context.Background(), env.bookID, "long.txt", []byte(text), "", false)
+	view, err := env.svc.Import(context.Background(), env.owner, env.bookID, "long.txt", []byte(text), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +321,7 @@ func TestPreviewLimitedTo500Runes(t *testing.T) {
 func TestImportEpub(t *testing.T) {
 	env := newTestEnv(t)
 	data := buildEpub(t)
-	view, err := env.svc.Import(context.Background(), env.bookID, "book.epub", data, "", false)
+	view, err := env.svc.Import(context.Background(), env.owner, env.bookID, "book.epub", data, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +340,7 @@ func TestImportEpub(t *testing.T) {
 		}
 	}
 
-	if _, err := env.svc.Import(context.Background(), env.bookID, "broken.epub", []byte("not a zip"), "", false); errorCode(t, err) != "EPUB_INVALID" {
+	if _, err := env.svc.Import(context.Background(), env.owner, env.bookID, "broken.epub", []byte("not a zip"), "", false); errorCode(t, err) != "EPUB_INVALID" {
 		t.Fatalf("损坏 EPUB 应 400，得到 %v", err)
 	}
 }
