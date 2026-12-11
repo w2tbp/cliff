@@ -22,6 +22,7 @@ const showShell = computed(
 );
 const activeSection = computed(() => {
   if (route.name === "inspirations") return "inspirations";
+  if (route.name === "trinovel") return "trinovel";
   if (route.name === "settings") return "settings";
   return "library";
 });
@@ -174,12 +175,25 @@ async function logout() {
           </RouterLink>
           <RouterLink
             class="sidebar-link"
+            :class="{ active: activeSection === 'trinovel' }"
+            :aria-current="activeSection === 'trinovel' ? 'page' : undefined"
+            :to="{ name: 'trinovel' }"
+            @click="menuOpen = false"
+          >
+            <span class="sidebar-index">03</span>
+            <span class="sidebar-link-copy"
+              ><span class="sidebar-label">三词小说</span
+              ><span class="sidebar-note">TRINOVEL</span></span
+            >
+          </RouterLink>
+          <RouterLink
+            class="sidebar-link"
             :class="{ active: activeSection === 'settings' }"
             :aria-current="activeSection === 'settings' ? 'page' : undefined"
             :to="{ name: 'settings' }"
             @click="menuOpen = false"
           >
-            <span class="sidebar-index">03</span>
+            <span class="sidebar-index">04</span>
             <span class="sidebar-link-copy"
               ><span class="sidebar-label">系统配置</span
               ><span class="sidebar-note">SETTINGS</span></span

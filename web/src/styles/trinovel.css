@@ -1,0 +1,351 @@
+/* 三词小说：抽题、写作与小说集 */
+
+.trinovel-hint {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: #7b867f;
+}
+
+.trinovel-draw {
+  position: relative;
+  margin-top: 30px;
+  padding: 20px 22px 22px;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.trinovel-draw::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  bottom: -1px;
+  width: 4px;
+  background: var(--amber);
+}
+.trinovel-draw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trinovel-draw-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.trinovel-draw-empty p {
+  max-width: 560px;
+  color: #5a6660;
+  font-size: 13px;
+}
+.trinovel-draw-empty .n-button {
+  flex: 0 0 auto;
+}
+
+.trinovel-prompt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.7fr);
+  border: 1px solid var(--line-soft);
+  background: var(--paper-sunken);
+}
+.trinovel-prompt > div {
+  padding: 16px 18px;
+  min-width: 0;
+}
+.trinovel-prompt > div + div {
+  border-left: 1px dashed var(--line);
+}
+.trinovel-label {
+  display: block;
+  margin-bottom: 9px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 1.4px;
+  color: #7b867f;
+}
+.trinovel-protagonist strong {
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 400;
+  letter-spacing: 3px;
+  color: var(--ink-strong);
+}
+.trinovel-word-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trinovel-word {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 1.5;
+  padding: 2px 11px;
+  border: 1px solid #c9d2c4;
+  border-radius: 2px;
+  background: #eef2e7;
+  color: #3f5d52;
+  white-space: nowrap;
+}
+.trinovel-fragment-text {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 96px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.trinovel-fragment-empty {
+  font-size: 12px;
+}
+.trinovel-draw-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.trinovel-draw-actions .muted {
+  font-size: 11px;
+}
+
+.trinovel-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 22px;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+}
+.trinovel-compose-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+.trinovel-compose-head .muted {
+  margin-top: 8px;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #4d5b54;
+  overflow-wrap: anywhere;
+}
+.trinovel-count {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  color: #7b867f;
+}
+.trinovel-compose-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.trinovel-compose-foot .muted {
+  font-size: 11px;
+}
+
+.trinovel-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid #d5dbd0;
+  padding: 30px 0 17px;
+  margin-bottom: 18px;
+}
+.trinovel-toolbar h2 {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.trinovel-toolbar h2 span {
+  font-size: 11px;
+  color: #737e77;
+  margin-left: 10px;
+}
+
+.trinovel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
+}
+.trinovel-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px 14px;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    transform 0.2s;
+}
+.trinovel-card:hover {
+  border-color: var(--grid-strong);
+  transform: translateY(-2px);
+}
+.trinovel-card:focus-visible {
+  outline: 2px solid #637b72;
+  outline-offset: 3px;
+}
+.trinovel-card::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 14px;
+  height: 14px;
+  background: linear-gradient(225deg, var(--paper) 50%, var(--line-soft) 51%);
+}
+.trinovel-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.trinovel-serial {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 1.2px;
+  color: #838e87;
+}
+.trinovel-time {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  color: #7b867f;
+}
+.trinovel-card-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+.trinovel-card-title {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  color: var(--ink-strong);
+  overflow-wrap: anywhere;
+}
+.trinovel-card-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.trinovel-card-word {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  padding: 2px 7px;
+  border: 1px solid #cbd6c6;
+  border-radius: 2px;
+  background: #e9eee3;
+  color: #3f5d52;
+}
+.trinovel-card-content {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--ink-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+.trinovel-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.trinovel-card-actions {
+  display: flex;
+  gap: 12px;
+}
+.trinovel-card-actions .text-button {
+  font-size: 12px;
+}
+.trinovel-card-actions .trinovel-delete {
+  color: var(--cinnabar);
+}
+.trinovel-card-actions .trinovel-delete:hover {
+  color: #7e3020;
+}
+
+.trinovel-view-dialog {
+  width: 680px;
+}
+.trinovel-view-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 2px 0 12px;
+  padding: 12px 14px;
+  background: var(--paper-sunken);
+  border: 1px solid var(--line-soft);
+}
+.trinovel-view-name {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  margin-right: 6px;
+  color: var(--ink-strong);
+}
+.trinovel-view-fragment {
+  font-size: 12px;
+  line-height: 1.8;
+  color: #68736d;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.trinovel-view-content {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.9;
+  color: var(--ink-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: min(48vh, 420px);
+  overflow-y: auto;
+  margin: 4px 0 16px;
+  padding-right: 6px;
+}
+.trinovel-view-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+.trinovel-edit-dialog {
+  width: 560px;
+}
+.trinovel-edit-dialog .stack {
+  margin-top: 22px;
+}

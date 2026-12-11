@@ -1,6 +1,6 @@
 # 产品 AI 工作流与生成规范
 
-本文件约束**产品内部的 AI 能力**（场景分析、故事板泳道标注、反馈重跑），与根 AGENTS.md 中"AI 编程助手行为规范"是两回事，不要混用。运行形态决策（直连 API，不用 dsh/pi）见 [architecture.md](architecture.md)。
+本文件约束**产品内部的 AI 能力**（场景分析、故事板泳道标注、三词小说出题、反馈重跑），与根 AGENTS.md 中"AI 编程助手行为规范"是两回事，不要混用。运行形态决策（直连 API，不用 dsh/pi）见 [architecture.md](architecture.md)。
 
 ## 场景化契约（scene-v1，2026-12-03）
 
@@ -10,6 +10,15 @@
 - **输出字段**：title、type、summary、function、viewpoint、events（claimType + quote）、characters（quote）、conflict、emotion、hook、边界锚点、悬空/承上标记；不含子节拍、局部 A/B 方案、节拍字段。
 - **超长章节**：>12000 字按规则段分批（每批 ≤12000），批间复用悬空/承上合并。
 - 契约变更必须升版本号（`scene-v1` → `scene-v2`）并同步校验器与前端类型。
+
+## 三词小说出题（trinovel-v1，2026-12-11）
+
+- 入口：`POST /api/v1/trinovel/ideas`，同步单次调用；prompt 在 `internal/trinovel/prompts.go`（`trinovel-v1`）。
+- 输出契约：仅一个 JSON 对象 `{"protagonist":"姓名","words":["词1","词2","词3"]}`；主人公 2–8 字，恰好 3 个互异词、每个 1–12 字。
+- 校验与修复：服务端严格解析（拒绝未知字段）并按上述规则校验；失败附问题清单修复 1 次，仍失败 → 502 `TRINOVEL_INVALID`。
+- 上下文：不发送灵感碎片内容（模块解耦 + 避免提示注入），不发送用户正文；无缓存。
+- 成本与留档：`max_tokens=200`、不设预算、不记 token 账、不保存 raw_response（单次微调用，与 `/ai/test` 同类豁免）；上游错误按统一映射透传。
+- 该功能是"任务框架"的明确豁免：无需持久化/取消/重试/预算；若未来扩展为长文生成，必须回到任务框架。
 
 ## 调用链（所有模型调用必须走这条链）
 
@@ -25,7 +34,7 @@ Service（任务/预算/缓存/重跑反馈）
   → 落库 result_json + raw_response + token/耗时；反馈重跑追加 history_json
 ```
 
-禁止绕过该链直接发 HTTP 调模型；故事板复用任务框架（持久化、预算、取消/重试、留档），不另起调用链。
+禁止绕过该链直接发 HTTP 调模型；故事板复用任务框架（持久化、预算、取消/重试、留档），不另起调用链。三词小说出题复用 DeepSeekClient + EndpointGuard，但不建任务框架（同步单次微调用）。
 
 ## BYOK 与密钥
 
@@ -35,7 +44,7 @@ Service（任务/预算/缓存/重跑反馈）
 
 ## Prompt 规范
 
-- 系统 prompt：场景拆解在 `internal/analysis/prompts.go`（`scene-v1`）；故事板泳道标注在 `internal/storyboard/prompts.go`（`storyboard-lane-v1`），任务表记录版本。
+- 系统 prompt：场景拆解在 `internal/analysis/prompts.go`（`scene-v1`）；故事板泳道标注在 `internal/storyboard/prompts.go`（`storyboard-lane-v1`）；三词小说出题在 `internal/trinovel/prompts.go`（`trinovel-v1`，无缓存，版本仅作契约标识），任务表记录版本。
 - **改 prompt 必须升版本**：缓存键 = sha(prompt 版本 + 接续期望 + 批次正文)，不升版本则旧缓存不失效。
 - 输出契约：只输出一个 JSON 对象；字段名固定；描述用中文；quote 必须原文逐字 ≤50 字；claimType 不得把推断标 fact；不得虚构原文不存在的人物/事件/地点。
 - 枚举变更（如 type、function 六选一）= 契约变更，必须升版本并同步校验器与前端类型。
@@ -77,3 +86,5 @@ Service（任务/预算/缓存/重跑反馈）
 4. 缓存键包含批次正文 sha、接续提示位与 prompt 版本；失效传播接入。
 5. 预算/取消/重试/花费累计接入；raw_response 留档。
 6. 集成测试用 mock 模型覆盖：成功、校验失败修复、预算耗尽、取消、重试、反馈重跑。
+
+> 轻量同步调用（如 `trinovel-v1`）可豁免任务框架与预算，但必须复用 DeepSeekClient/EndpointGuard、定义版本与校验器，并用 mock 覆盖成功与修复失败。

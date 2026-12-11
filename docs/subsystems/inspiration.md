@@ -4,7 +4,7 @@
 
 ## 责任与源码真相
 
-- 负责：账号私有灵感碎片的创建、列表、编辑、删除与标签归一（[internal/inspiration](../../internal/inspiration/)）。
+- 负责：账号私有灵感碎片的创建、列表、编辑、删除与标签归一（[internal/inspiration](../../internal/inspiration/)），并为三词小说提供随机取一条本人碎片的只读入口。
 - 不负责：AI 整理/生成、书籍或场景关联、大纲生成；不参与拆书主线数据流。
 - 源码：`model.go`（DTO 与校验）、`repo.go`（SQL）、`service.go`（归属与业务）、`handler.go`（路由与请求解析）。
 
@@ -14,6 +14,7 @@
 2. `POST /api/v1/inspirations`：`DecodeJSON`（拒绝未知字段）→ 正文去空白、标签去空白去重（正文 1–2000 字，标签 ≤8 个且每个 ≤16 字）→ UUID + UTC RFC3339 落库 → 201。
 3. `PUT /api/v1/inspirations/{id}`：先按 owner 取记录（他人 403、不存在 404）→ 校验 → 覆盖 content/tags/updated_at。
 4. `DELETE /api/v1/inspirations/{id}`：先归属校验 → 删除行 → 204。
+5. `Service.Random(ctx, ownerID)`：`ORDER BY random() LIMIT 1` 取一条本人碎片，无碎片返回 `nil`；仅被三词小说出题消费，不对外暴露路由。
 
 ## 状态与存储
 

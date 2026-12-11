@@ -34,6 +34,18 @@ func (r *repository) listByOwner(ctx context.Context, ownerID string) ([]Inspira
 	return items, rows.Err()
 }
 
+func (r *repository) randomByOwner(ctx context.Context, ownerID string) (*Inspiration, error) {
+	item, err := scanInspiration(r.db.QueryRowContext(ctx,
+		inspirationSelect+" WHERE owner_id = $1 ORDER BY random() LIMIT 1", ownerID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &item, nil
+}
+
 func (r *repository) find(ctx context.Context, ownerID, id string) (Inspiration, bool, error) {
 	item, err := scanInspiration(r.db.QueryRowContext(ctx,
 		inspirationSelect+" WHERE id = $1 AND owner_id = $2", id, ownerID))

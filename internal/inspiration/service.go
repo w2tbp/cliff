@@ -22,6 +22,11 @@ func (s *Service) List(ctx context.Context, ownerID string) ([]Inspiration, erro
 	return s.repo.listByOwner(ctx, ownerID)
 }
 
+// Random 随机取一条本人灵感碎片；没有碎片时返回 nil。
+func (s *Service) Random(ctx context.Context, ownerID string) (*Inspiration, error) {
+	return s.repo.randomByOwner(ctx, ownerID)
+}
+
 func (s *Service) Create(ctx context.Context, ownerID, content string, tags []string) (Inspiration, error) {
 	content, tags, err := normalizeInput(content, tags)
 	if err != nil {

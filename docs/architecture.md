@@ -4,14 +4,14 @@
 
 单 Go 二进制：stdlib `net/http` 服务 + 内嵌 Vue SPA（history 路由回退）+ 外部 PostgreSQL（`pgx/v5` stdlib）。无 Web 框架、无 ORM、无消息队列、无外部缓存。数据目录私有，模型调用走用户 BYOK。
 
-**产品定位（2026-12-03 范围收缩，2026-12-04 升级为创作工作台）**：产品从「私有拆书工作台」升级为「创作工作台」，slogan「先做个垃圾出来，别想着一次成功」。拆书保留为功能模块与主线，场景拆解 + 故事板是其唯一交付物；全书报告、导出、人物/伏笔知识库、全文搜索、独立章节分析页不在本期。灵感碎片作为账号级独立模块于 2026-12-04 落地，不参与拆书主线。
+**产品定位（2026-12-03 范围收缩，2026-12-04 升级为创作工作台）**：产品从「私有拆书工作台」升级为「创作工作台」，slogan「先做个垃圾出来，别想着一次成功」。拆书保留为功能模块与主线，场景拆解 + 故事板是其唯一交付物；全书报告、导出、人物/伏笔知识库、全文搜索、独立章节分析页不在本期。灵感碎片作为账号级独立模块于 2026-12-04 落地，三词小说于 2026-12-11 落地，均不参与拆书主线。
 
 ```
-浏览器（Vue 3 SPA：左侧导航 / 登录页 / 拆书 / 灵感碎片 / 系统配置）
+浏览器（Vue 3 SPA：左侧导航 / 登录页 / 拆书 / 灵感碎片 / 三词小说 / 系统配置）
    │ Cookie 会话 + CSRF；/api/v1 统一信封；关键请求体 X25519 加密
    ▼
 cliff 二进制（internal/server 路由组装；版本经 /api/v1/health 暴露）
-   ├── 域包：auth / book / manuscript / ai / analysis / storyboard
+   ├── 域包：auth / book / manuscript / ai / analysis / storyboard / inspiration / trinovel
    ├── 基础设施：store（PostgreSQL+迁移）/ httpx（信封错误）/ appdir / applog / webui / config
    ├── private/（模型主密钥）
    └── DeepSeekClient → 用户 BYOK 端点（经 EndpointGuard，直连官方 API）
@@ -39,13 +39,14 @@ cliff 二进制（internal/server 路由组装；版本经 /api/v1/health 暴露
 | analysis | 场景化分析任务、边界校验、缓存、预算、重跑反馈、场景校正 | [scene-analysis.md](subsystems/scene-analysis.md) |
 | storyboard | 泳道标注、场景分组与卡片校正、看板数据 | [storyboard.md](subsystems/storyboard.md) |
 | inspiration | 灵感碎片 CRUD、标签归一、账号归属 | [inspiration.md](subsystems/inspiration.md) |
+| trinovel | 三词小说出题（单次模型调用）、碎片快照、作品 CRUD | [trinovel.md](subsystems/trinovel.md) |
 
 ## 前端（web/）
 
 - `api/http.ts`：axios 实例、`/api/v1` 基址、CSRF 自动获取/刷新、信封解包、关键请求加密；`api/types.ts` 集中后端 DTO 类型。
-- `modules/{auth,library,workspace,analysis,storyboard,inspiration,settings,ai}/`：视图 + 模块内 `*.api.ts`；复杂面板拆子组件。
-- `stores/`：Pinia `auth` 与 `books`；`router/`：`/login`、`/`、`/inspirations`、`/settings`、`/books/:bookId`（工作区：阅读 / 场景分析 / 故事板三个标签页）。
-- `App.vue`：登录后固定左侧导航（拆书 / 灵感碎片 / 系统配置）与账号区；≤960px 折叠为汉堡抽屉；登录页不显示侧栏。`components/AppVersion.vue` 从 `/api/v1/health` 读取构建版本，登录页与各页脚统一展示。
+- `modules/{auth,library,workspace,analysis,storyboard,inspiration,trinovel,settings,ai}/`：视图 + 模块内 `*.api.ts`；复杂面板拆子组件。
+- `stores/`：Pinia `auth` 与 `books`；`router/`：`/login`、`/`、`/inspirations`、`/trinovel`、`/settings`、`/books/:bookId`（工作区：阅读 / 场景分析 / 故事板三个标签页）。
+- `App.vue`：登录后固定左侧导航（拆书 / 灵感碎片 / 三词小说 / 系统配置）与账号区；≤960px 折叠为汉堡抽屉；登录页不显示侧栏。`components/AppVersion.vue` 从 `/api/v1/health` 读取构建版本，登录页与各页脚统一展示。
 - `theme/naive.ts`：Naive UI 主题覆盖（仅表单/对话框/表格/标签/消息），整体视觉沿用暖色纸张设计语言；保留移动端适配。
 - 前端规范见 [web/AGENTS.md](../web/AGENTS.md)。
 
@@ -58,8 +59,9 @@ cliff 二进制（internal/server 路由组装；版本经 /api/v1/health 暴露
 5. **故事板**：只读有效场景与场景校正 → **全书一次调用**标注剧情线（1–8 条泳道，超上下文按场景窗口分批并对齐泳道定义）；场景卡默认一场景一卡，人工可把连续场景合并为一张卡（分组）或拆组、命名；分组仅服务故事板，不改分析数据；分析变更后看板标记过期，手动重新生成（支持反馈）。
 6. **删书**：级联删行（含 `source_texts` 原文）+ 按 cache_key 清 analysis_cache；无文件清理步骤。
 7. **灵感碎片**：账号级 CRUD（正文 ≤2000 字 + ≤8 个标签）；仅 PostgreSQL，无模型调用与文件存储，不进入拆书数据流。
+8. **三词小说**：账号级出题与作品 CRUD；出题同步调用一次模型（主人公 + 恰好 3 个词），随机附一条本人灵感碎片快照（可为空），碎片内容不进 prompt；作品只存 PostgreSQL，不进入拆书数据流。
 
-## 分析任务框架（唯一模型调用入口）
+## 分析任务框架（拆书模型调用入口）
 
 - 任务持久化在 `analysis_tasks`（状态、进度、token、花费、错误），重启可恢复/重试。
 - 预算：estimate 预估 → start 可设上限 → 超预算拒绝或停止；支持取消与失败重试。
@@ -68,6 +70,7 @@ cliff 二进制（internal/server 路由组装；版本经 /api/v1/health 暴露
 - prompt 版本化：缓存键 = sha(章节/批次正文 + 接续提示位) + prompt 版本；改 prompt 必须升版本。
 - **用户反馈重跑**：按章重跑可选填反馈，调用附带上一版结构化结果 + 反馈，要求输出完整修正版；反馈只对本次生效、绕缓存、留档。
 - 故事板使用独立 `storyboard_tasks`（全书一次标注，超限分批），复用预算、取消、重试与 raw 留档约定。
+- 三词小说出题是明确豁免：同步单次微调用（≤200 输出 token），不建任务、不设预算、不记 token 账；仍复用 DeepSeekClient + EndpointGuard 与统一错误映射。
 
 ## 存储布局（data-dir）
 

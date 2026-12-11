@@ -24,6 +24,34 @@ export interface Inspiration {
   updatedAt: string;
 }
 
+export interface TrinovelFragment {
+  id: string;
+  content: string;
+}
+
+export interface TrinovelIdea {
+  protagonist: string;
+  words: string[];
+  fragment: TrinovelFragment | null;
+}
+
+export interface TrinovelNovel {
+  id: string;
+  protagonist: string;
+  words: string[];
+  fragment: TrinovelFragment | null;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TrinovelNovelInput {
+  protagonist: string;
+  words: string[];
+  fragment: TrinovelFragment | null;
+  content: string;
+}
+
 export interface SourceView {
   id: string;
   bookId: string;

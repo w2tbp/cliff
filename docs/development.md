@@ -6,7 +6,7 @@
 - **GOPROXY 必须设置**（本机 proxy.golang.org 的 IPv6 不可达）：
   `export GOPROXY=https://goproxy.cn,direct`（按命令传入，不改全局 go env）。
 - 前端构建必须 Node 22（系统 Node 18 会让 Vite 的 `crypto.hash` 报错）：
-  `D:/tools/nvm/v22.19.0`。仅构建前端时需要 Node，运行服务只需要 Go 二进制。
+  `D:/tool/nvm/v22.15.1`。仅构建前端时需要 Node，运行服务只需要 Go 二进制。
 
 ## 构建
 
@@ -34,7 +34,7 @@ export CLIFF_TEST_DATABASE_URL='postgres://cliff:change-me@127.0.0.1:5432/cliff_
 ```
 
 - 本机 peer 认证也可用 Unix socket：`postgres:///cliff_test?host=/var/run/postgresql`（需角色与 OS 用户同名）。
-- `store.Open` 启动时自动建 `schema_migrations` 并应用 0001–0009，无需手工建表。
+- `store.Open` 启动时自动建 `schema_migrations` 并应用 0001–0010，无需手工建表。
 - 测试按测试创建独立 schema 并 `DROP SCHEMA ... CASCADE`，同一测试库可重复运行；账号需能建 schema。
 - 数据库连接串只通过 `CLIFF_DATABASE_URL` / `CLIFF_TEST_DATABASE_URL` 或 `-database-url` 传入，不要提交到仓库；启动日志会对密码脱敏。
 
@@ -76,7 +76,7 @@ export CLIFF_TEST_DATABASE_URL='postgres://cliff:change-me@127.0.0.1:5432/cliff_
 ## 验收基线
 
 - `gofmt -l .` 无输出；`go vet ./...`、`CLIFF_TEST_DATABASE_URL=… go test ./...` 全绿（用例数随实现增长，以全绿为准）。
-- 浏览器验收用 Qoder 自带浏览器走真实流程：注册/登录 → 左侧导航切换（拆书 / 灵感碎片 / 系统配置）→ 导入（含 EPUB）→ 清洗 → 切章/校正 → 分析 → 故事板（分组/泳道/侧栏编辑/反馈重跑）→ 删除；灵感碎片：左侧「灵感碎片」→ 记录 → 编辑 → 标签筛选 → 删除；系统配置：账号信息 + 模型设置；登录页与页脚显示构建版本（与 `/api/v1/health` 一致）；≤960px 视口验证汉堡抽屉可开关、页面无横向溢出。控制台零报错（导入前 /source 的 404 NO_SOURCE、未生成分析时故事板的 409 ANALYSIS_REQUIRED 属预期）。需视口仿真（如 390px 移动端）时改用 headless Chrome CDP 脚本并说明。
+- 浏览器验收用 Qoder 自带浏览器走真实流程：注册/登录 → 左侧导航切换（拆书 / 灵感碎片 / 三词小说 / 系统配置）→ 导入（含 EPUB）→ 清洗 → 切章/校正 → 分析 → 故事板（分组/泳道/侧栏编辑/反馈重跑）→ 删除；灵感碎片：左侧「灵感碎片」→ 记录 → 编辑 → 标签筛选 → 删除；三词小说：左侧「三词小说」→ 抽取题目 → 写作并保存 → 卡片查看 → 编辑正文 → 删除（无模型 Key 时验证提示）；系统配置：账号信息 + 模型设置；登录页与页脚显示构建版本（与 `/api/v1/health` 一致）；≤960px 视口验证汉堡抽屉可开关、页面无横向溢出。控制台零报错（导入前 /source 的 404 NO_SOURCE、未生成分析时故事板的 409 ANALYSIS_REQUIRED、未配置 Key 时出题的 400 NO_MODEL_KEY 属预期）。需视口仿真（如 390px 移动端）时改用 headless Chrome CDP 脚本并说明。
 - 深链接刷新：在 `/books/{id}` 直接刷新必须仍进入工作区；退出后登录页首个请求不出现 CSRF 403。
 - 真实书素材：《食南之徒》EPUB（用户本机 `F:/documentes/电子书/小说/马伯庸/`），基准约 17.4 万字、16 章；用真实 Key 跑分析前控制章数与预算，花费必须报告。
 - 性能门槛：百万字切章 <5s；看板 1000 场景内渲染 <2s。

@@ -2,7 +2,7 @@
 
 PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无 ORM。迁移为自写嵌入式方案：`internal/store/migrations/NNNN-*.sql` 按序应用，`schema_migrations` 记录版本、文件校验和与应用时间（见 [storage.md](subsystems/storage.md)）。
 
-> 状态：`0001`–`0009` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景、故事板、模型候选列表、灵感碎片、原文与工作文本）。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
+> 状态：`0001`–`0010` 已实现（账号/会话、书籍/来源/章节、模型设置、分析任务与场景、故事板、模型候选列表、灵感碎片、原文与工作文本、三词小说）。具体列以迁移文件为准，行为契约见 [docs/subsystems/](subsystems/README.md)。
 
 ## 迁移机制
 
@@ -94,6 +94,15 @@ PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无
 - 章节偏移是 `working` 的 UTF-8 字节偏移；章节读取用 `substr(working, start+1, end-start)` 在库内切片，避免把整段文本传到应用层。
 - `substr` 只减少网络传输量；PostgreSQL 仍需在服务端解压（detoast）完整的 `working` 值，大文本读取的 CPU/IO 成本不可避免。
 
+### 0010 三词小说（已实现）
+
+| 表 | 说明 |
+| --- | --- |
+| three_word_novels | id、row_seq、owner_id→accounts 级联；protagonist（2–8 字）、words_json（恰好 3 个互异词，JSON 数组）、fragment_id/fragment_content（可空，灵感碎片快照，**无外键**）、content（1–2000 字）、created_at、updated_at；索引 `(owner_id, created_at)` |
+
+- 题目与碎片为保存时快照：灵感碎片删除后作品行仍保留 `fragment_id/fragment_content`，界面按快照展示。
+- 出题结果不落库；本表只存用户主动保存的作品。
+
 ## 关键语义（改代码前必读）
 
 - **chapter_id 无外键是刻意设计**：章节可被删除/重切，下游分析/场景保留，按"未关联章节"展示。不要"修复"成外键级联。
@@ -107,4 +116,5 @@ PostgreSQL 14+；仓储层直接 SQL（`github.com/jackc/pgx/v5` stdlib），无
 - **反馈重跑**：绕缓存、一次性、留档（history_json）、计入花费；成功后旧校正失效。
 - **删书**：级联删行（含 `sources`、`source_texts`、`chapters`）+ 按 cache_key 清 analysis_cache；原文随 `source_texts` 行一起删除，不再有 texts 目录。
 - **灵感碎片**：账号级独立数据，不进入书籍归属链；标签以 JSON 数组存储，读取失败按错误处理，不当作空标签。
+- **三词小说**：账号级独立数据，不进入书籍归属链；碎片列无外键是刻意设计（碎片可删、作品保留快照），不要"修复"。
 - 不设知识库/报告表（2026-12-03 砍出本期）。

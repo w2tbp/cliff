@@ -242,6 +242,62 @@
   .inspiration-view-dialog {
     width: calc(100vw - 16px);
   }
+
+  /* 三词小说 */
+  .trinovel-heading {
+    align-items: flex-start;
+  }
+  .trinovel-draw {
+    padding: 16px;
+  }
+  .trinovel-draw-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .trinovel-draw-empty {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .trinovel-draw-empty .n-button {
+    width: 100%;
+  }
+  .trinovel-prompt {
+    grid-template-columns: 1fr;
+  }
+  .trinovel-prompt > div + div {
+    border-left: 0;
+    border-top: 1px dashed var(--line);
+  }
+  .trinovel-draw-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .trinovel-draw-actions .n-button {
+    width: 100%;
+  }
+  .trinovel-compose {
+    padding: 16px;
+  }
+  .trinovel-compose-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .trinovel-compose-foot .n-button {
+    width: 100%;
+  }
+  .trinovel-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .trinovel-grid {
+    grid-template-columns: 1fr;
+  }
+  .trinovel-view-dialog,
+  .trinovel-edit-dialog {
+    width: calc(100vw - 16px);
+  }
 }
 
 @media (max-width: 480px) {

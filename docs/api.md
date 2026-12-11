@@ -97,10 +97,22 @@ GET /settings（配置项 + `hasKey`，不回显 Key）、PUT /settings（请求
 - 标签自动去空白与去重；返回 `{id,content,tags,createdAt,updatedAt}`。
 - 账号级全局数据，不关联书籍；关键词搜索与标签筛选由前端完成，无服务端查询参数。
 
+### 三词小说 /api/v1/trinovel
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | /ideas | 一次模型调用生成主人公（2–8 字）+ 恰好 3 个互异词（每个 1–12 字），随机附本人一条灵感碎片（可为 null）；无 Key 400 `NO_MODEL_KEY`；修复 1 次后仍不合法 → 502 `TRINOVEL_INVALID` |
+| GET | /novels | 本人作品列表（`created_at DESC`，全量返回，不分页） |
+| POST | /novels | body `{protagonist,words,fragment?,content}`；正文 1–2000 字；碎片 `{id,content}` 同填同空（快照）；201 |
+| PUT | /novels/{id} | body `{content}`；仅正文可改；他人 403、不存在 404 |
+| DELETE | /novels/{id} | 硬删除，204；他人 403、不存在 404 |
+
+- 返回 `{id,protagonist,words,fragment,content,createdAt,updatedAt}`；`fragment` 为保存时快照，碎片删除后仍保留。
+- 不校验正文是否包含三个词；出题结果不落库，不保存 prompt/raw_response、不计 token 账。
+
 ### 其他
 - `GET /api/v1/health` → `{"status":"UP","version":"<构建版本>"}`（免鉴权；`version` 即 `main.version`，由 Makefile 注入，前端登录页与页脚统一展示）。
 - `GET /api/v1/crypto/params`（免鉴权，见上）。
-- 页面路由（非 API，SPA 回退）：`/login`、`/`、`/inspirations`、`/settings`、`/books/{bookId}`、`/books/{bookId}/storyboard` 返回 `index.html`。
+- 页面路由（非 API，SPA 回退）：`/login`、`/`、`/inspirations`、`/trinovel`、`/settings`、`/books/{bookId}`、`/books/{bookId}/storyboard` 返回 `index.html`。
 
 ## 新增 API 检查清单
 
