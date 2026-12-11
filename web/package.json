@@ -16,6 +16,8 @@
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
     "axios": "^1.21.1",
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.1",
     "naive-ui": "^2.45.3",
     "pinia": "^4.1.0",
     "vue": "3.5.46",

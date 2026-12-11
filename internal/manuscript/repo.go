@@ -46,22 +46,23 @@ func (r *repository) findByBook(ctx context.Context, bookID string) (sourceRow, 
 	return source, true, nil
 }
 
-func (r *repository) insertTx(ctx context.Context, tx *sql.Tx, source sourceRow) error {
+func (r *repository) insertTx(ctx context.Context, tx *sql.Tx, source sourceRow, actorID string) error {
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO sources(id, book_id, filename, encoding, byte_size, char_count, content_sha, cleaned, split_at, imported_at)
-		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		INSERT INTO sources(id, book_id, filename, encoding, byte_size, char_count, content_sha, cleaned, split_at, imported_at,
+			created_at, updated_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $10, NULLIF($11, ''), NULLIF($11, ''))`,
 		source.ID, source.BookID, source.Filename, source.Encoding, source.ByteSize, source.CharCount,
-		source.ContentSHA, source.Cleaned, source.SplitAt, source.ImportedAt)
+		source.ContentSHA, source.Cleaned, source.SplitAt, source.ImportedAt, actorID)
 	return err
 }
 
 // replaceTx 在单事务内清空旧来源与章节后写入新来源。
-func (r *repository) replaceTx(ctx context.Context, tx *sql.Tx, source sourceRow) error {
+func (r *repository) replaceTx(ctx context.Context, tx *sql.Tx, source sourceRow, actorID string) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM chapters WHERE book_id = $1", source.BookID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sources WHERE book_id = $1", source.BookID); err != nil {
 		return err
 	}
-	return r.insertTx(ctx, tx, source)
+	return r.insertTx(ctx, tx, source, actorID)
 }

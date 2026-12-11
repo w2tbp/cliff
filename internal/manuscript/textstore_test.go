@@ -22,7 +22,7 @@ func TestLargeWorkingTextAndByteOffsets(t *testing.T) {
 	if len(text) < 1<<20 {
 		t.Fatalf("测试文本过小: %d", len(text))
 	}
-	if _, err := env.svc.Import(ctx, env.bookID, "large.txt", []byte(text), "", false); err != nil {
+	if _, err := env.svc.Import(ctx, env.owner, env.bookID, "large.txt", []byte(text), "", false); err != nil {
 		t.Fatal(err)
 	}
 	if working := readWorking(t, env, env.bookID); working != text {
@@ -76,7 +76,7 @@ func TestTextStoreRangeRejectsPartialUTF8(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 	text := "第一章\n甲乙丙丁"
-	if _, err := env.svc.Import(ctx, env.bookID, "a.txt", []byte(text), "", false); err != nil {
+	if _, err := env.svc.Import(ctx, env.owner, env.bookID, "a.txt", []byte(text), "", false); err != nil {
 		t.Fatal(err)
 	}
 	texts := newTextStore(env.db)
@@ -99,7 +99,7 @@ func TestChapterContentDetectsStaleOffsets(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 	text := "第一章\n正文内容"
-	if _, err := env.svc.Import(ctx, env.bookID, "a.txt", []byte(text), "", false); err != nil {
+	if _, err := env.svc.Import(ctx, env.owner, env.bookID, "a.txt", []byte(text), "", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.db.Exec(`
@@ -124,7 +124,7 @@ func TestConcurrentWorkingTextReadWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := texts.upsertTx(ctx, tx, env.bookID, values[0], values[0], nowStamp()); err != nil {
+	if err := texts.upsertTx(ctx, tx, env.bookID, values[0], values[0], nowStamp(), env.owner); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -168,7 +168,7 @@ func TestConcurrentWorkingTextReadWrite(t *testing.T) {
 				errCh <- err
 				return
 			}
-			if err := texts.updateWorkingTx(ctx, tx, env.bookID, values[round%2], nowStamp()); err != nil {
+			if err := texts.updateWorkingTx(ctx, tx, env.bookID, values[round%2], nowStamp(), env.owner); err != nil {
 				tx.Rollback()
 				errCh <- err
 				return

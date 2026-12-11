@@ -261,11 +261,11 @@ func (s *Service) Start(ctx context.Context, ownerID, bookID string, budget *flo
 	}
 	now := formatTime()
 	task := taskRow{
-		ID: uuid.NewString(), BookID: bookID, Status: TaskRunning, Model: connection.Model,
+		ID: uuid.NewString(), BookID: bookID, OwnerID: ownerID, Status: TaskRunning, Model: connection.Model,
 		PromptVersion: PromptVersion, Budget: budget, Estimate: estimate.Cost,
 		TotalScenes: len(p.scenes), CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.repo.insertTask(ctx, task, ownerID); err != nil {
+	if err := s.repo.insertTask(ctx, task); err != nil {
 		return TaskView{}, err
 	}
 	s.launch(task.ID, bookID, connection, p, feedback, s.previousBoard(ctx, bookID))
@@ -528,7 +528,7 @@ func (s *Service) Edit(ctx context.Context, ownerID, bookID string, input EditIn
 	}
 	if err := s.repo.putEdit(ctx, editRow{
 		BookID: bookID, BaseTaskID: board.ID, ResultJSON: string(encoded), EditedAt: formatTime(),
-	}); err != nil {
+	}, ownerID); err != nil {
 		return View{}, err
 	}
 	return s.View(ctx, ownerID, bookID)

@@ -19,6 +19,8 @@ cliff 二进制（internal/server 路由组装；版本经 /api/v1/health 暴露
 
 分层约定：handler 只做鉴权/归属校验/参数校验；业务在 service；SQL 集中在域仓储；跨域通用逻辑只在基础设施包。
 
+**写路径与审计（0010）**：handler 完成登录与归属校验后，把当前账号 ID 作为显式参数传入 service 与仓储，由写 SQL 落 `created_by`/`updated_by` 与 UTC 时间。后台分析/故事板 worker 不使用请求 context 取 actor（`context.Background()` 与重启恢复都会丢失），而是从 `analysis_tasks`/`storyboard_tasks` 的 `owner_id` 恢复任务归属账号。审计字段只入库，不进入 API DTO 与前端；详见 [database.md](database.md)。
+
 ## 后端模块（internal/）
 
 | 包 | 职责 | 契约 |

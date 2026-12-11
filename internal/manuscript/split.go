@@ -215,7 +215,7 @@ func buildDrafts(text string) []chapterDraft {
 	return drafts
 }
 
-func (s *Service) Split(ctx context.Context, bookID string) (int, []Chapter, error) {
+func (s *Service) Split(ctx context.Context, actorID, bookID string) (int, []Chapter, error) {
 	if _, err := s.requireSource(ctx, bookID); err != nil {
 		return 0, nil, err
 	}
@@ -247,15 +247,16 @@ func (s *Service) Split(ctx context.Context, bookID string) (int, []Chapter, err
 		return 0, nil, err
 	}
 	defer tx.Rollback()
+	at := nowStamp()
 	if err := s.repo.deleteAllChaptersTx(ctx, tx, bookID); err != nil {
 		return 0, nil, err
 	}
 	for _, chapter := range chapters {
-		if err := s.repo.insertChapterTx(ctx, tx, chapter); err != nil {
+		if err := s.repo.insertChapterTx(ctx, tx, chapter, actorID, at); err != nil {
 			return 0, nil, err
 		}
 	}
-	if err := s.repo.markSplitTx(ctx, tx, bookID, nowStamp()); err != nil {
+	if err := s.repo.markSplitTx(ctx, tx, bookID, at, actorID); err != nil {
 		return 0, nil, err
 	}
 	if err := tx.Commit(); err != nil {

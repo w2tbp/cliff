@@ -1,6 +1,6 @@
 # 三词小说
 
-状态：已实现（迁移 0010）。
+状态：已实现（迁移 0011）。
 
 ## 责任与源码真相
 
@@ -13,12 +13,12 @@
 1. `POST /api/v1/trinovel/ideas`：认证注入 owner → `inspiration.Random`（`ORDER BY random() LIMIT 1`，可为 nil）→ `ai.Connection`（无 Key 400 `NO_MODEL_KEY`）→ `ai.Chat(..., maxTokens=200, jsonOutput=true)` → 严格解析 JSON（拒绝未知字段）→ 校验主人公 2–8 字、恰好 3 个互异词且每个 1–12 字 → 不合格带问题清单修复一次 → 返回 `{protagonist,words,fragment}`，`fragment` 为 `{id,content}` 快照或 `null`。
 2. `GET /api/v1/trinovel/novels`：owner 全量列表，按 `created_at DESC, row_seq DESC`。
 3. `POST /api/v1/trinovel/novels`：校验题目、正文（1–2000 字）与碎片快照（id/content 同填同空，正文 ≤2000 字）→ UUID + UTC RFC3339 落库 → 201。
-4. `PUT /api/v1/trinovel/novels/{id}`：先归属校验（他人 403、不存在 404）→ 仅覆盖 `content/updated_at`；题目与碎片快照不可改。
+4. `PUT /api/v1/trinovel/novels/{id}`：先归属校验（他人 403、不存在 404）→ 仅覆盖 `content/updated_at/updated_by`；题目与碎片快照不可改。
 5. `DELETE /api/v1/trinovel/novels/{id}`：先归属校验 → 硬删除 → 204。
 
 ## 状态与存储
 
-- 表 `three_word_novels`（迁移 0010）：`id`、`row_seq`、`owner_id`→accounts 级联、`protagonist`、`words_json`（字符串数组 JSON）、`fragment_id`/`fragment_content`（可空，**无外键**）、`content`、`created_at`、`updated_at`；索引 `(owner_id, created_at)`。
+- 表 `three_word_novels`（迁移 0011）：`id`、`row_seq`、`owner_id`→accounts 级联、`protagonist`、`words_json`（字符串数组 JSON）、`fragment_id`/`fragment_content`（可空，**无外键**）、`content`、审计四字段（`created_by`/`updated_by` 可空，`created_at`/`updated_at` UTC RFC3339）；索引 `(owner_id, created_at)`。写入显式带 actor（账号本人），与 0010 审计约定一致。
 - 出题结果不落库（不保存 prompt、raw_response 或 token）；只有用户保存的作品才入库。
 - 碎片为保存时的快照：碎片被删除后作品仍保留当时的 id 与正文。
 - 列表全量返回，不分页；账号删除时随外键级联删除。

@@ -52,7 +52,7 @@ type cleaningApplyResult struct {
 }
 
 func (s *Service) handleImport(w http.ResponseWriter, r *http.Request) {
-	bookID, err := s.ownedBook(r)
+	bookID, actorID, err := s.ownedBookWithActor(r)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -86,7 +86,7 @@ func (s *Service) handleImport(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, http.StatusBadRequest, "UPLOAD_FAILED", "文件读取失败，请重试")
 		return
 	}
-	view, err := s.Import(r.Context(), bookID, header.Filename, data, r.FormValue("encoding"), replace)
+	view, err := s.Import(r.Context(), actorID, bookID, header.Filename, data, r.FormValue("encoding"), replace)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -123,7 +123,7 @@ func (s *Service) handleCleaningPreview(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Service) handleCleaningApply(w http.ResponseWriter, r *http.Request) {
-	bookID, err := s.ownedBook(r)
+	bookID, actorID, err := s.ownedBookWithActor(r)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -135,7 +135,7 @@ func (s *Service) handleCleaningApply(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	removed, source, err := s.CleaningApply(r.Context(), bookID, input.Lines)
+	removed, source, err := s.CleaningApply(r.Context(), actorID, bookID, input.Lines)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -144,12 +144,12 @@ func (s *Service) handleCleaningApply(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleSplit(w http.ResponseWriter, r *http.Request) {
-	bookID, err := s.ownedBook(r)
+	bookID, actorID, err := s.ownedBookWithActor(r)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	count, chapters, err := s.Split(r.Context(), bookID)
+	count, chapters, err := s.Split(r.Context(), actorID, bookID)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -186,7 +186,7 @@ func (s *Service) handleChapterContent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleRenameChapter(w http.ResponseWriter, r *http.Request) {
-	bookID, err := s.ownedBook(r)
+	bookID, actorID, err := s.ownedBookWithActor(r)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -196,7 +196,7 @@ func (s *Service) handleRenameChapter(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	chapter, err := s.RenameChapter(r.Context(), bookID, r.PathValue("chapterId"), input.Title)
+	chapter, err := s.RenameChapter(r.Context(), actorID, bookID, r.PathValue("chapterId"), input.Title)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -205,7 +205,7 @@ func (s *Service) handleRenameChapter(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleMergeChapters(w http.ResponseWriter, r *http.Request) {
-	bookID, err := s.ownedBook(r)
+	bookID, actorID, err := s.ownedBookWithActor(r)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -215,7 +215,7 @@ func (s *Service) handleMergeChapters(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	chapters, err := s.MergeChapters(r.Context(), bookID, input.IDs)
+	chapters, err := s.MergeChapters(r.Context(), actorID, bookID, input.IDs)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -224,7 +224,7 @@ func (s *Service) handleMergeChapters(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleSplitChapter(w http.ResponseWriter, r *http.Request) {
-	bookID, err := s.ownedBook(r)
+	bookID, actorID, err := s.ownedBookWithActor(r)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -234,7 +234,7 @@ func (s *Service) handleSplitChapter(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	chapters, err := s.SplitChapter(r.Context(), bookID, r.PathValue("chapterId"), input.Offset)
+	chapters, err := s.SplitChapter(r.Context(), actorID, bookID, r.PathValue("chapterId"), input.Offset)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -243,12 +243,12 @@ func (s *Service) handleSplitChapter(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleDeleteChapter(w http.ResponseWriter, r *http.Request) {
-	bookID, err := s.ownedBook(r)
+	bookID, actorID, err := s.ownedBookWithActor(r)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	chapters, err := s.DeleteChapter(r.Context(), bookID, r.PathValue("chapterId"))
+	chapters, err := s.DeleteChapter(r.Context(), actorID, bookID, r.PathValue("chapterId"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -257,7 +257,7 @@ func (s *Service) handleDeleteChapter(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleReorderChapters(w http.ResponseWriter, r *http.Request) {
-	bookID, err := s.ownedBook(r)
+	bookID, actorID, err := s.ownedBookWithActor(r)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -267,7 +267,7 @@ func (s *Service) handleReorderChapters(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteError(w, err)
 		return
 	}
-	chapters, err := s.ReorderChapters(r.Context(), bookID, input.IDs)
+	chapters, err := s.ReorderChapters(r.Context(), actorID, bookID, input.IDs)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -276,13 +276,18 @@ func (s *Service) handleReorderChapters(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Service) ownedBook(r *http.Request) (string, error) {
+	bookID, _, err := s.ownedBookWithActor(r)
+	return bookID, err
+}
+
+func (s *Service) ownedBookWithActor(r *http.Request) (string, string, error) {
 	account, ok := auth.AccountFromContext(r.Context())
 	if !ok {
-		return "", httpx.Unauthorized("UNAUTHENTICATED", "请先登录")
+		return "", "", httpx.Unauthorized("UNAUTHENTICATED", "请先登录")
 	}
 	bookID := r.PathValue("bookId")
 	if _, err := s.books.Get(r.Context(), account.ID, bookID); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return bookID, nil
+	return bookID, account.ID, nil
 }

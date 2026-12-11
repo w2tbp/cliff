@@ -73,9 +73,9 @@ func (r *repository) insert(ctx context.Context, ownerID string, item Inspiratio
 		return err
 	}
 	_, err = r.db.ExecContext(ctx, `
-		INSERT INTO inspirations(id, owner_id, content, tags_json, created_at, updated_at)
-		VALUES($1, $2, $3, $4, $5, $6)`,
-		item.ID, ownerID, item.Content, string(tags), item.CreatedAt, item.UpdatedAt)
+		INSERT INTO inspirations(id, owner_id, content, tags_json, created_at, updated_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $5, $6, $7, $7)`,
+		item.ID, ownerID, item.Content, string(tags), item.CreatedAt, item.UpdatedAt, ownerID)
 	return err
 }
 
@@ -85,9 +85,9 @@ func (r *repository) update(ctx context.Context, ownerID string, item Inspiratio
 		return false, err
 	}
 	result, err := r.db.ExecContext(ctx, `
-		UPDATE inspirations SET content = $1, tags_json = $2, updated_at = $3
-		WHERE id = $4 AND owner_id = $5`,
-		item.Content, string(tags), item.UpdatedAt, item.ID, ownerID)
+		UPDATE inspirations SET content = $1, tags_json = $2, updated_at = $3, updated_by = $4
+		WHERE id = $5 AND owner_id = $6`,
+		item.Content, string(tags), item.UpdatedAt, ownerID, item.ID, ownerID)
 	if err != nil {
 		return false, err
 	}

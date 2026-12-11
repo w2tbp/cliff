@@ -74,7 +74,7 @@ func TestCleaningPreviewAndApply(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 	text := "第一章 开端\n正常正文。\n天才一秒记住本站域名 www.example.com\n请收藏本站。\n本章未完，点击下一页继续阅读\n"
-	if _, err := env.svc.Import(ctx, env.bookID, "novel.txt", []byte(text), "", false); err != nil {
+	if _, err := env.svc.Import(ctx, env.owner, env.bookID, "novel.txt", []byte(text), "", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.db.Exec(`
@@ -93,11 +93,11 @@ func TestCleaningPreviewAndApply(t *testing.T) {
 	if preview.Matches[0].Line != 3 || preview.Matches[0].RuleID != "url" {
 		t.Fatalf("match[0] = %+v", preview.Matches[0])
 	}
-	if _, _, err := env.svc.CleaningApply(ctx, env.bookID, []int{2}); errorCode(t, err) != "INVALID_LINE" {
+	if _, _, err := env.svc.CleaningApply(ctx, env.owner, env.bookID, []int{2}); errorCode(t, err) != "INVALID_LINE" {
 		t.Fatalf("未命中行应 400，得到 %v", err)
 	}
 
-	removed, view, err := env.svc.CleaningApply(ctx, env.bookID, []int{3})
+	removed, view, err := env.svc.CleaningApply(ctx, env.owner, env.bookID, []int{3})
 	if err != nil || removed != 1 {
 		t.Fatalf("apply removed = %d, err = %v", removed, err)
 	}
@@ -120,7 +120,7 @@ func TestCleaningPreviewAndApply(t *testing.T) {
 	if err != nil || len(second.Matches) != 1 {
 		t.Fatalf("二次预览 matches = %d, err = %v", len(second.Matches), err)
 	}
-	removed, _, err = env.svc.CleaningApply(ctx, env.bookID, nil)
+	removed, _, err = env.svc.CleaningApply(ctx, env.owner, env.bookID, nil)
 	if err != nil || removed != 1 {
 		t.Fatalf("全量 apply removed = %d, err = %v", removed, err)
 	}
@@ -136,10 +136,10 @@ func TestSplitAndChapterOperations(t *testing.T) {
 		"第一章 出发\n" + strings.Repeat("第一章正文。", 20) + "\n" +
 		"第二章 远行\n" + strings.Repeat("第二章正文。", 20) + "\n" +
 		"第三章 归来\n" + strings.Repeat("第三章正文。", 20) + "\n"
-	if _, err := env.svc.Import(ctx, env.bookID, "novel.txt", []byte(text), "", false); err != nil {
+	if _, err := env.svc.Import(ctx, env.owner, env.bookID, "novel.txt", []byte(text), "", false); err != nil {
 		t.Fatal(err)
 	}
-	count, chapters, err := env.svc.Split(ctx, env.bookID)
+	count, chapters, err := env.svc.Split(ctx, env.owner, env.bookID)
 	if err != nil || count != 4 || len(chapters) != 4 {
 		t.Fatalf("split count = %d, chapters = %d, err = %v", count, len(chapters), err)
 	}
@@ -172,21 +172,21 @@ func TestSplitAndChapterOperations(t *testing.T) {
 		t.Fatalf("缺少章节应 404，得到 %v", err)
 	}
 
-	if _, err := env.svc.RenameChapter(ctx, env.bookID, chapters[0].ID, "  "); errorCode(t, err) != "INVALID_TITLE" {
+	if _, err := env.svc.RenameChapter(ctx, env.owner, env.bookID, chapters[0].ID, "  "); errorCode(t, err) != "INVALID_TITLE" {
 		t.Fatalf("空标题应 400，得到 %v", err)
 	}
-	renamed, err := env.svc.RenameChapter(ctx, env.bookID, chapters[0].ID, "  新序章  ")
+	renamed, err := env.svc.RenameChapter(ctx, env.owner, env.bookID, chapters[0].ID, "  新序章  ")
 	if err != nil || renamed.Title != "新序章" || renamed.Confidence != "manual" {
 		t.Fatalf("rename = %+v, err = %v", renamed, err)
 	}
 
-	if _, err := env.svc.MergeChapters(ctx, env.bookID, []string{chapters[0].ID, chapters[2].ID}); errorCode(t, err) != "NOT_ADJACENT" {
+	if _, err := env.svc.MergeChapters(ctx, env.owner, env.bookID, []string{chapters[0].ID, chapters[2].ID}); errorCode(t, err) != "NOT_ADJACENT" {
 		t.Fatalf("不相邻合并应 400，得到 %v", err)
 	}
-	if _, err := env.svc.MergeChapters(ctx, env.bookID, []string{chapters[0].ID, chapters[0].ID}); errorCode(t, err) != "INVALID_MERGE" {
+	if _, err := env.svc.MergeChapters(ctx, env.owner, env.bookID, []string{chapters[0].ID, chapters[0].ID}); errorCode(t, err) != "INVALID_MERGE" {
 		t.Fatalf("重复合并应 400，得到 %v", err)
 	}
-	merged, err := env.svc.MergeChapters(ctx, env.bookID, []string{chapters[1].ID, chapters[2].ID})
+	merged, err := env.svc.MergeChapters(ctx, env.owner, env.bookID, []string{chapters[1].ID, chapters[2].ID})
 	if err != nil || len(merged) != 3 {
 		t.Fatalf("merge = %d 章, err = %v", len(merged), err)
 	}
@@ -198,14 +198,14 @@ func TestSplitAndChapterOperations(t *testing.T) {
 		t.Fatalf("合并后 sha 未更新")
 	}
 
-	if _, err := env.svc.SplitChapter(ctx, env.bookID, merged[1].ID, 0); errorCode(t, err) != "INVALID_OFFSET" {
+	if _, err := env.svc.SplitChapter(ctx, env.owner, env.bookID, merged[1].ID, 0); errorCode(t, err) != "INVALID_OFFSET" {
 		t.Fatalf("非法拆分位置应 400，得到 %v", err)
 	}
 	runeCount := utf8.RuneCountInString(text[merged[1].StartOffset:merged[1].EndOffset])
-	if _, err := env.svc.SplitChapter(ctx, env.bookID, merged[1].ID, runeCount); errorCode(t, err) != "INVALID_OFFSET" {
+	if _, err := env.svc.SplitChapter(ctx, env.owner, env.bookID, merged[1].ID, runeCount); errorCode(t, err) != "INVALID_OFFSET" {
 		t.Fatalf("章节末尾拆分应 400，得到 %v", err)
 	}
-	split, err := env.svc.SplitChapter(ctx, env.bookID, merged[1].ID, 5)
+	split, err := env.svc.SplitChapter(ctx, env.owner, env.bookID, merged[1].ID, 5)
 	if err != nil || len(split) != 4 {
 		t.Fatalf("splitChapter = %d 章, err = %v", len(split), err)
 	}
@@ -222,7 +222,7 @@ func TestSplitAndChapterOperations(t *testing.T) {
 		before[chapter.ID] = text[chapter.StartOffset:chapter.EndOffset]
 	}
 	ids := []string{split[3].ID, split[0].ID, split[1].ID, split[2].ID}
-	reordered, err := env.svc.ReorderChapters(ctx, env.bookID, ids)
+	reordered, err := env.svc.ReorderChapters(ctx, env.owner, env.bookID, ids)
 	if err != nil || len(reordered) != 4 {
 		t.Fatalf("reorder err = %v", err)
 	}
@@ -235,13 +235,13 @@ func TestSplitAndChapterOperations(t *testing.T) {
 			t.Fatalf("调序后章节正文改变: %s, err = %v", chapter.ID, err)
 		}
 	}
-	if _, err := env.svc.ReorderChapters(ctx, env.bookID, ids[:3]); errorCode(t, err) != "INVALID_ORDER" {
+	if _, err := env.svc.ReorderChapters(ctx, env.owner, env.bookID, ids[:3]); errorCode(t, err) != "INVALID_ORDER" {
 		t.Fatalf("缺章排序应 400，得到 %v", err)
 	}
 
 	deletedChapter := reordered[0]
 	workingBefore := readWorking(t, env, env.bookID)
-	afterDelete, err := env.svc.DeleteChapter(ctx, env.bookID, deletedChapter.ID)
+	afterDelete, err := env.svc.DeleteChapter(ctx, env.owner, env.bookID, deletedChapter.ID)
 	if err != nil || len(afterDelete) != 3 {
 		t.Fatalf("delete err = %v", err)
 	}
@@ -264,7 +264,7 @@ func TestChapterOperationsWithoutSource(t *testing.T) {
 	if _, err := env.svc.CleaningPreview(ctx, env.bookID); errorCode(t, err) != "NO_SOURCE" {
 		t.Fatalf("无来源预览应 404，得到 %v", err)
 	}
-	if _, _, err := env.svc.Split(ctx, env.bookID); errorCode(t, err) != "NO_SOURCE" {
+	if _, _, err := env.svc.Split(ctx, env.owner, env.bookID); errorCode(t, err) != "NO_SOURCE" {
 		t.Fatalf("无来源切章应 404，得到 %v", err)
 	}
 	if chapters, err := env.svc.ListChapters(ctx, env.bookID); err != nil || len(chapters) != 0 {

@@ -61,8 +61,9 @@ func (r *repository) exists(ctx context.Context, bookID string) (bool, error) {
 
 func (r *repository) insert(ctx context.Context, ownerID string, book Book) error {
 	_, err := r.db.ExecContext(ctx,
-		"INSERT INTO books(id, owner_id, title, author, created_at) VALUES($1, $2, $3, $4, $5)",
-		book.ID, ownerID, book.Title, book.Author, book.CreatedAt)
+		`INSERT INTO books(id, owner_id, title, author, created_at, updated_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8)`,
+		book.ID, ownerID, book.Title, book.Author, book.CreatedAt, book.CreatedAt, ownerID, ownerID)
 	return err
 }
 

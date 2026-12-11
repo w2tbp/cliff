@@ -67,16 +67,16 @@ func (r *repository) insert(ctx context.Context, ownerID string, novel Novel) er
 		fragmentContent = novel.Fragment.Content
 	}
 	_, err = r.db.ExecContext(ctx, `
-		INSERT INTO three_word_novels(id, owner_id, protagonist, words_json, fragment_id, fragment_content, content, created_at, updated_at)
-		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		INSERT INTO three_word_novels(id, owner_id, protagonist, words_json, fragment_id, fragment_content, content, created_at, updated_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)`,
 		novel.ID, ownerID, novel.Protagonist, string(words), fragmentID, fragmentContent,
-		novel.Content, novel.CreatedAt, novel.UpdatedAt)
+		novel.Content, novel.CreatedAt, novel.UpdatedAt, ownerID)
 	return err
 }
 
 func (r *repository) updateContent(ctx context.Context, ownerID, id, content, updatedAt string) (bool, error) {
 	result, err := r.db.ExecContext(ctx, `
-		UPDATE three_word_novels SET content = $1, updated_at = $2
+		UPDATE three_word_novels SET content = $1, updated_at = $2, updated_by = $4
 		WHERE id = $3 AND owner_id = $4`,
 		content, updatedAt, id, ownerID)
 	if err != nil {

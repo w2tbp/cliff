@@ -238,7 +238,6 @@
   .inspiration-grid {
     grid-template-columns: 1fr;
   }
-  .inspiration-edit-dialog,
   .inspiration-view-dialog {
     width: calc(100vw - 16px);
   }
@@ -297,6 +296,78 @@
   .trinovel-view-dialog,
   .trinovel-edit-dialog {
     width: calc(100vw - 16px);
+  }
+
+  /* 编辑弹窗：全屏面板跟随可视视口；内容超长时整体滚动，正文保持可编辑高度 */
+  .inspiration-edit-dialog {
+    --mobile-editor-height: clamp(
+      180px,
+      calc(var(--vvh, 100dvh) * 0.42),
+      240px
+    );
+    position: fixed;
+    left: 0;
+    top: var(--vv-offset-top, 0);
+    width: 100vw;
+    max-width: 100vw;
+    height: var(--vvh, 100dvh);
+    max-height: var(--vvh, 100dvh);
+    margin: 0;
+    padding: max(12px, env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    border: 0;
+    border-radius: 0;
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .inspiration-edit-dialog .dialog-heading {
+    margin-bottom: 6px;
+  }
+  .inspiration-edit-dialog h2 {
+    font-size: 20px;
+    margin-bottom: 6px;
+  }
+  .inspiration-edit-dialog .dialog-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 6px;
+  }
+  .inspiration-edit-dialog .edit-field,
+  .inspiration-edit-dialog .dialog-editor {
+    flex: none;
+    min-height: 0;
+  }
+  .inspiration-edit-dialog .dialog-editor .n-input {
+    flex: none;
+    height: var(--mobile-editor-height);
+    min-height: var(--mobile-editor-height);
+  }
+  .inspiration-edit-dialog .dialog-editor .n-input__textarea,
+  .inspiration-edit-dialog .dialog-editor .n-scrollbar-container,
+  .inspiration-edit-dialog .dialog-editor .n-scrollbar-content {
+    height: 100%;
+  }
+  .inspiration-edit-dialog .dialog-editor .n-input .n-input__textarea-el {
+    height: 100%;
+    min-height: 100%;
+  }
+  .inspiration-edit-dialog .dialog-editor .markdown-editor-preview {
+    flex: none;
+    height: var(--mobile-editor-height);
+    min-height: var(--mobile-editor-height);
+  }
+  .markdown-tool {
+    min-width: 38px;
+    height: 36px;
+    font-size: 13px;
+  }
+  .markdown-mode {
+    padding: 8px 13px;
+    font-size: 13px;
   }
 }
 

@@ -73,13 +73,14 @@ func (r *repository) findChapter(ctx context.Context, bookID, chapterID string) 
 	return chapter, true, nil
 }
 
-func (r *repository) insertChapterTx(ctx context.Context, tx *sql.Tx, chapter Chapter) error {
+func (r *repository) insertChapterTx(ctx context.Context, tx *sql.Tx, chapter Chapter, actorID, at string) error {
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO chapters(id, book_id, position, title, start_offset, end_offset,
-			char_count, content_sha, confidence, abnormal)
-		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			char_count, content_sha, confidence, abnormal, created_at, updated_at, created_by, updated_by)
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, NULLIF($12, ''), NULLIF($12, ''))`,
 		chapter.ID, chapter.BookID, chapter.Position, chapter.Title, chapter.StartOffset,
-		chapter.EndOffset, chapter.CharCount, chapter.ContentSHA, chapter.Confidence, chapter.Abnormal)
+		chapter.EndOffset, chapter.CharCount, chapter.ContentSHA, chapter.Confidence, chapter.Abnormal,
+		at, actorID)
 	return err
 }
 
@@ -93,74 +94,91 @@ func (r *repository) deleteChapterTx(ctx context.Context, tx *sql.Tx, chapterID 
 	return err
 }
 
-func (r *repository) updateChapterTitle(ctx context.Context, bookID, chapterID, title string) error {
+func (r *repository) updateChapterTitle(ctx context.Context, bookID, chapterID, title, actorID, at string) error {
 	_, err := r.db.ExecContext(ctx,
-		"UPDATE chapters SET title = $1, confidence = 'manual' WHERE id = $2 AND book_id = $3",
-		title, chapterID, bookID)
+		`UPDATE chapters SET title = $1, confidence = 'manual', updated_at = $2, updated_by = NULLIF($3, '')
+		WHERE id = $4 AND book_id = $5`,
+		title, at, actorID, chapterID, bookID)
 	return err
 }
 
 func (r *repository) updateChapterEndTx(ctx context.Context, tx *sql.Tx, chapterID string, end, charCount int,
-	contentSHA, abnormal string) error {
+	contentSHA, abnormal, actorID, at string) error {
 	_, err := tx.ExecContext(ctx, `
 		UPDATE chapters SET end_offset = $1, char_count = $2, content_sha = $3,
-			confidence = 'manual', abnormal = $4 WHERE id = $5`,
-		end, charCount, contentSHA, abnormal, chapterID)
+			confidence = 'manual', abnormal = $4, updated_at = $5, updated_by = NULLIF($6, '')
+		WHERE id = $7`,
+		end, charCount, contentSHA, abnormal, at, actorID, chapterID)
 	return err
 }
 
-func (r *repository) shiftChapterOffsetsTx(ctx context.Context, tx *sql.Tx, bookID string, delta, fromOffset int) error {
+func (r *repository) shiftChapterOffsetsTx(ctx context.Context, tx *sql.Tx, bookID string, delta, fromOffset int,
+	actorID, at string) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE chapters SET start_offset = start_offset - $1, end_offset = end_offset - $2
-		WHERE book_id = $3 AND start_offset >= $4`, delta, delta, bookID, fromOffset)
+		UPDATE chapters SET start_offset = start_offset - $1, end_offset = end_offset - $2,
+			updated_at = $5, updated_by = NULLIF($6, '')
+		WHERE book_id = $3 AND start_offset >= $4`, delta, delta, bookID, fromOffset, at, actorID)
 	return err
 }
 
-func (r *repository) negateChapterPositionsTx(ctx context.Context, tx *sql.Tx, bookID string) error {
-	_, err := tx.ExecContext(ctx, "UPDATE chapters SET position = -position - 1 WHERE book_id = $1", bookID)
+func (r *repository) negateChapterPositionsTx(ctx context.Context, tx *sql.Tx, bookID, actorID, at string) error {
+	_, err := tx.ExecContext(ctx,
+		`UPDATE chapters SET position = -position - 1, updated_at = $2, updated_by = NULLIF($3, '')
+		WHERE book_id = $1`, bookID, at, actorID)
 	return err
 }
 
-func (r *repository) setChapterPositionTx(ctx context.Context, tx *sql.Tx, bookID, chapterID string, position int) error {
-	_, err := tx.ExecContext(ctx, "UPDATE chapters SET position = $1 WHERE id = $2 AND book_id = $3",
-		position, chapterID, bookID)
+func (r *repository) setChapterPositionTx(ctx context.Context, tx *sql.Tx, bookID, chapterID string, position int,
+	actorID, at string) error {
+	_, err := tx.ExecContext(ctx,
+		`UPDATE chapters SET position = $1, updated_at = $2, updated_by = NULLIF($3, '')
+		WHERE id = $4 AND book_id = $5`,
+		position, at, actorID, chapterID, bookID)
 	return err
 }
 
-func (r *repository) setChapterOffsetsTx(ctx context.Context, tx *sql.Tx, chapterID string, start, end int) error {
-	_, err := tx.ExecContext(ctx, "UPDATE chapters SET start_offset = $1, end_offset = $2 WHERE id = $3",
-		start, end, chapterID)
+func (r *repository) setChapterOffsetsTx(ctx context.Context, tx *sql.Tx, chapterID string, start, end int,
+	actorID, at string) error {
+	_, err := tx.ExecContext(ctx,
+		`UPDATE chapters SET start_offset = $1, end_offset = $2, updated_at = $3, updated_by = NULLIF($4, '')
+		WHERE id = $5`,
+		start, end, at, actorID, chapterID)
 	return err
 }
 
 // renumberChaptersTx 先把位置全部改成互不冲突的负数，再按期望顺序写入，避开唯一约束。
-func (r *repository) renumberChaptersTx(ctx context.Context, tx *sql.Tx, bookID string, orderedIDs []string) error {
-	if err := r.negateChapterPositionsTx(ctx, tx, bookID); err != nil {
+func (r *repository) renumberChaptersTx(ctx context.Context, tx *sql.Tx, bookID string, orderedIDs []string,
+	actorID, at string) error {
+	if err := r.negateChapterPositionsTx(ctx, tx, bookID, actorID, at); err != nil {
 		return err
 	}
 	for position, id := range orderedIDs {
-		if err := r.setChapterPositionTx(ctx, tx, bookID, id, position); err != nil {
+		if err := r.setChapterPositionTx(ctx, tx, bookID, id, position, actorID, at); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *repository) markCleanedTx(ctx context.Context, tx *sql.Tx, bookID string, charCount int, contentSHA string) error {
+func (r *repository) markCleanedTx(ctx context.Context, tx *sql.Tx, bookID string, charCount int, contentSHA, actorID, at string) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE sources SET cleaned = TRUE, split_at = NULL, char_count = $1, content_sha = $2
-		WHERE book_id = $3`, charCount, contentSHA, bookID)
+		UPDATE sources SET cleaned = TRUE, split_at = NULL, char_count = $1, content_sha = $2,
+			updated_at = $3, updated_by = NULLIF($4, '')
+		WHERE book_id = $5`, charCount, contentSHA, at, actorID, bookID)
 	return err
 }
 
-func (r *repository) markSplitTx(ctx context.Context, tx *sql.Tx, bookID, at string) error {
-	_, err := tx.ExecContext(ctx, "UPDATE sources SET split_at = $1 WHERE book_id = $2", at, bookID)
+func (r *repository) markSplitTx(ctx context.Context, tx *sql.Tx, bookID, at, actorID string) error {
+	_, err := tx.ExecContext(ctx,
+		`UPDATE sources SET split_at = $1, updated_at = $2, updated_by = NULLIF($3, '')
+		WHERE book_id = $4`, at, at, actorID, bookID)
 	return err
 }
 
-func (r *repository) updateSourceStatsTx(ctx context.Context, tx *sql.Tx, bookID string, charCount int, contentSHA string) error {
-	_, err := tx.ExecContext(ctx, "UPDATE sources SET char_count = $1, content_sha = $2 WHERE book_id = $3",
-		charCount, contentSHA, bookID)
+func (r *repository) updateSourceStatsTx(ctx context.Context, tx *sql.Tx, bookID string, charCount int, contentSHA, actorID, at string) error {
+	_, err := tx.ExecContext(ctx,
+		`UPDATE sources SET char_count = $1, content_sha = $2, updated_at = $3, updated_by = NULLIF($4, '')
+		WHERE book_id = $5`, charCount, contentSHA, at, actorID, bookID)
 	return err
 }
 
@@ -180,7 +198,7 @@ func (s *Service) ChapterContent(ctx context.Context, bookID, chapterID string) 
 	return ChapterContent{Chapter: chapter, Content: string(content)}, nil
 }
 
-func (s *Service) RenameChapter(ctx context.Context, bookID, chapterID, title string) (Chapter, error) {
+func (s *Service) RenameChapter(ctx context.Context, actorID, bookID, chapterID, title string) (Chapter, error) {
 	chapter, err := s.requireChapter(ctx, bookID, chapterID)
 	if err != nil {
 		return Chapter{}, err
@@ -189,13 +207,13 @@ func (s *Service) RenameChapter(ctx context.Context, bookID, chapterID, title st
 	if trimmed == "" || utf8.RuneCountInString(trimmed) > 120 {
 		return Chapter{}, httpx.BadRequest("INVALID_TITLE", "标题需为 1–120 个字符")
 	}
-	if err := s.repo.updateChapterTitle(ctx, bookID, chapter.ID, trimmed); err != nil {
+	if err := s.repo.updateChapterTitle(ctx, bookID, chapter.ID, trimmed, actorID, nowStamp()); err != nil {
 		return Chapter{}, err
 	}
 	return s.requireChapter(ctx, bookID, chapterID)
 }
 
-func (s *Service) MergeChapters(ctx context.Context, bookID string, ids []string) ([]Chapter, error) {
+func (s *Service) MergeChapters(ctx context.Context, actorID, bookID string, ids []string) ([]Chapter, error) {
 	if len(ids) < 2 || hasDuplicates(ids) {
 		return nil, httpx.BadRequest("INVALID_MERGE", "合并需要至少两个不重复的章节")
 	}
@@ -238,8 +256,9 @@ func (s *Service) MergeChapters(ctx context.Context, bookID string, ids []string
 		return nil, err
 	}
 	defer tx.Rollback()
+	at := nowStamp()
 	if err := s.repo.updateChapterEndTx(ctx, tx, first.ID, last.EndOffset, mergedCount,
-		sha256Hex(mergedContent), abnormalFor(mergedCount)); err != nil {
+		sha256Hex(mergedContent), abnormalFor(mergedCount), actorID, at); err != nil {
 		return nil, err
 	}
 	for _, chapter := range selected[1:] {
@@ -247,7 +266,7 @@ func (s *Service) MergeChapters(ctx context.Context, bookID string, ids []string
 			return nil, err
 		}
 	}
-	if err := s.repo.renumberChaptersTx(ctx, tx, bookID, remaining); err != nil {
+	if err := s.repo.renumberChaptersTx(ctx, tx, bookID, remaining, actorID, at); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -256,7 +275,7 @@ func (s *Service) MergeChapters(ctx context.Context, bookID string, ids []string
 	return s.repo.listChapters(ctx, bookID)
 }
 
-func (s *Service) SplitChapter(ctx context.Context, bookID, chapterID string, offset int) ([]Chapter, error) {
+func (s *Service) SplitChapter(ctx context.Context, actorID, bookID, chapterID string, offset int) ([]Chapter, error) {
 	chapter, err := s.requireChapter(ctx, bookID, chapterID)
 	if err != nil {
 		return nil, err
@@ -308,14 +327,15 @@ func (s *Service) SplitChapter(ctx context.Context, bookID, chapterID string, of
 		return nil, err
 	}
 	defer tx.Rollback()
+	at := nowStamp()
 	if err := s.repo.updateChapterEndTx(ctx, tx, chapter.ID, boundary, firstCount,
-		sha256Hex(firstContent), abnormalFor(firstCount)); err != nil {
+		sha256Hex(firstContent), abnormalFor(firstCount), actorID, at); err != nil {
 		return nil, err
 	}
-	if err := s.repo.insertChapterTx(ctx, tx, second); err != nil {
+	if err := s.repo.insertChapterTx(ctx, tx, second, actorID, at); err != nil {
 		return nil, err
 	}
-	if err := s.repo.renumberChaptersTx(ctx, tx, bookID, order); err != nil {
+	if err := s.repo.renumberChaptersTx(ctx, tx, bookID, order, actorID, at); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -324,7 +344,7 @@ func (s *Service) SplitChapter(ctx context.Context, bookID, chapterID string, of
 	return s.repo.listChapters(ctx, bookID)
 }
 
-func (s *Service) DeleteChapter(ctx context.Context, bookID, chapterID string) ([]Chapter, error) {
+func (s *Service) DeleteChapter(ctx context.Context, actorID, bookID, chapterID string) ([]Chapter, error) {
 	chapter, err := s.requireChapter(ctx, bookID, chapterID)
 	if err != nil {
 		return nil, err
@@ -354,19 +374,20 @@ func (s *Service) DeleteChapter(ctx context.Context, bookID, chapterID string) (
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err := s.texts.updateWorkingTx(ctx, tx, bookID, []byte(updated), nowStamp()); err != nil {
+	at := nowStamp()
+	if err := s.texts.updateWorkingTx(ctx, tx, bookID, []byte(updated), at, actorID); err != nil {
 		return nil, err
 	}
 	if err := s.repo.deleteChapterTx(ctx, tx, chapter.ID); err != nil {
 		return nil, err
 	}
-	if err := s.repo.shiftChapterOffsetsTx(ctx, tx, bookID, removed, chapter.EndOffset); err != nil {
+	if err := s.repo.shiftChapterOffsetsTx(ctx, tx, bookID, removed, chapter.EndOffset, actorID, at); err != nil {
 		return nil, err
 	}
-	if err := s.repo.updateSourceStatsTx(ctx, tx, bookID, countCharacters(updated), sha256Hex(updated)); err != nil {
+	if err := s.repo.updateSourceStatsTx(ctx, tx, bookID, countCharacters(updated), sha256Hex(updated), actorID, at); err != nil {
 		return nil, err
 	}
-	if err := s.repo.renumberChaptersTx(ctx, tx, bookID, remaining); err != nil {
+	if err := s.repo.renumberChaptersTx(ctx, tx, bookID, remaining, actorID, at); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -375,7 +396,7 @@ func (s *Service) DeleteChapter(ctx context.Context, bookID, chapterID string) (
 	return s.repo.listChapters(ctx, bookID)
 }
 
-func (s *Service) ReorderChapters(ctx context.Context, bookID string, ids []string) ([]Chapter, error) {
+func (s *Service) ReorderChapters(ctx context.Context, actorID, bookID string, ids []string) ([]Chapter, error) {
 	all, err := s.repo.listChapters(ctx, bookID)
 	if err != nil {
 		return nil, err
@@ -430,22 +451,23 @@ func (s *Service) ReorderChapters(ctx context.Context, bookID string, ids []stri
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err := s.repo.negateChapterPositionsTx(ctx, tx, bookID); err != nil {
+	at := nowStamp()
+	if err := s.repo.negateChapterPositionsTx(ctx, tx, bookID, actorID, at); err != nil {
 		return nil, err
 	}
 	for position, chapter := range updated {
-		if err := s.repo.setChapterPositionTx(ctx, tx, bookID, chapter.ID, position); err != nil {
+		if err := s.repo.setChapterPositionTx(ctx, tx, bookID, chapter.ID, position, actorID, at); err != nil {
 			return nil, err
 		}
-		if err := s.repo.setChapterOffsetsTx(ctx, tx, chapter.ID, chapter.StartOffset, chapter.EndOffset); err != nil {
+		if err := s.repo.setChapterOffsetsTx(ctx, tx, chapter.ID, chapter.StartOffset, chapter.EndOffset, actorID, at); err != nil {
 			return nil, err
 		}
 	}
 	if err := s.repo.updateSourceStatsTx(ctx, tx, bookID, countCharacters(moved.String()),
-		sha256Hex(moved.String())); err != nil {
+		sha256Hex(moved.String()), actorID, at); err != nil {
 		return nil, err
 	}
-	if err := s.texts.updateWorkingTx(ctx, tx, bookID, []byte(moved.String()), nowStamp()); err != nil {
+	if err := s.texts.updateWorkingTx(ctx, tx, bookID, []byte(moved.String()), at, actorID); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

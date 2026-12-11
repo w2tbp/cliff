@@ -177,7 +177,7 @@ func (s *Service) handleUpdateEdit(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, httpx.BadRequest("INVALID_INPUT", "缺少场景校正内容"))
 		return
 	}
-	scene, err := s.UpdateSceneEdit(r.Context(), r.PathValue("bookId"), r.PathValue("sceneId"),
+	scene, err := s.UpdateSceneEdit(r.Context(), ownerID, r.PathValue("bookId"), r.PathValue("sceneId"),
 		input.BaseSourceSHA, *input.Overrides)
 	if err != nil {
 		httpx.WriteError(w, err)

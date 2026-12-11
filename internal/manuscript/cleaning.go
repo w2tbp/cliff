@@ -96,7 +96,7 @@ func (s *Service) CleaningPreview(ctx context.Context, bookID string) (CleaningP
 	return CleaningPreview{Rules: cleaningRuleViews(), Matches: findCleaningMatches(text)}, nil
 }
 
-func (s *Service) CleaningApply(ctx context.Context, bookID string, lines []int) (int, SourceView, error) {
+func (s *Service) CleaningApply(ctx context.Context, actorID, bookID string, lines []int) (int, SourceView, error) {
 	source, err := s.requireSource(ctx, bookID)
 	if err != nil {
 		return 0, SourceView{}, err
@@ -143,13 +143,14 @@ func (s *Service) CleaningApply(ctx context.Context, bookID string, lines []int)
 		return 0, SourceView{}, err
 	}
 	defer tx.Rollback()
+	at := nowStamp()
 	if err := s.repo.deleteAllChaptersTx(ctx, tx, bookID); err != nil {
 		return 0, SourceView{}, err
 	}
-	if err := s.repo.markCleanedTx(ctx, tx, bookID, charCount, sha); err != nil {
+	if err := s.repo.markCleanedTx(ctx, tx, bookID, charCount, sha, actorID, at); err != nil {
 		return 0, SourceView{}, err
 	}
-	if err := s.texts.updateWorkingTx(ctx, tx, bookID, []byte(cleaned), nowStamp()); err != nil {
+	if err := s.texts.updateWorkingTx(ctx, tx, bookID, []byte(cleaned), at, actorID); err != nil {
 		return 0, SourceView{}, err
 	}
 	if err := tx.Commit(); err != nil {

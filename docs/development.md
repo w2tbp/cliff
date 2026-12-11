@@ -34,9 +34,20 @@ export CLIFF_TEST_DATABASE_URL='postgres://cliff:change-me@127.0.0.1:5432/cliff_
 ```
 
 - 本机 peer 认证也可用 Unix socket：`postgres:///cliff_test?host=/var/run/postgresql`（需角色与 OS 用户同名）。
-- `store.Open` 启动时自动建 `schema_migrations` 并应用 0001–0010，无需手工建表。
+- `store.Open` 启动时自动建 `schema_migrations` 并应用 0001–0011，无需手工建表。
 - 测试按测试创建独立 schema 并 `DROP SCHEMA ... CASCADE`，同一测试库可重复运行；账号需能建 schema。
 - 数据库连接串只通过 `CLIFF_DATABASE_URL` / `CLIFF_TEST_DATABASE_URL` 或 `-database-url` 传入，不要提交到仓库；启动日志会对密码脱敏。
+
+## 审计字段验证
+
+- [internal/store/audit_test.go](../internal/store/audit_test.go) 覆盖 0010：在 0001–0009 结构上造旧数据后应用 0010，断言 14 张表的回填结果；同时验证账号删除 `SET NULL` 与时间列默认值。
+- 各域测试覆盖每张表的创建/更新 actor 与时间断言；后台任务 actor 由 analysis/storyboard 测试覆盖（任务 `owner_id` 作为 actor）。
+- 手工抽查（开发库）：
+  ```sql
+  SELECT id, created_by, updated_by, created_at, updated_at FROM books ORDER BY row_seq DESC LIMIT 5;
+  SELECT id, created_by, updated_by FROM analysis_tasks ORDER BY created_at DESC LIMIT 5;
+  ```
+  预期：HTTP 写入 actor = 当前登录账号；后台任务 actor = 任务归属账号；`accounts.created_by/updated_by` 为 NULL。
 
 ## 备份与恢复
 

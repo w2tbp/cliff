@@ -140,11 +140,11 @@ func (s *Service) Start(ctx context.Context, ownerID, bookID string, budget *flo
 	}
 	now := formatTime()
 	task := taskRow{
-		ID: uuid.NewString(), BookID: bookID, Status: TaskRunning, Model: connection.Model,
+		ID: uuid.NewString(), BookID: bookID, OwnerID: ownerID, Status: TaskRunning, Model: connection.Model,
 		PromptVersion: PromptVersion, Budget: budget, Estimate: estimate.Cost,
 		TotalChapters: len(chapters), CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.repo.insertTask(ctx, task, ownerID); err != nil {
+	if err := s.repo.insertTask(ctx, task); err != nil {
 		return TaskView{}, err
 	}
 	for _, chapter := range chapters {
@@ -152,7 +152,7 @@ func (s *Service) Start(ctx context.Context, ownerID, bookID string, budget *flo
 			ID: uuid.NewString(), TaskID: task.ID, BookID: bookID, ChapterID: chapter.ID,
 			ChapterSHA: chapter.ContentSHA, Status: ChapterPending, HistoryJSON: "[]", UpdatedAt: now,
 		}
-		if err := s.repo.insertChapterAnalysis(ctx, row); err != nil {
+		if err := s.repo.insertChapterAnalysis(ctx, row, ownerID); err != nil {
 			return TaskView{}, err
 		}
 	}
@@ -207,14 +207,14 @@ func (s *Service) runTask(ctx context.Context, taskID, bookID, bookTitle string,
 		row.Status = ChapterRunning
 		row.Error = ""
 		row.UpdatedAt = formatTime()
-		_ = s.repo.updateChapterAnalysis(context.Background(), row)
+		_ = s.repo.updateChapterAnalysis(context.Background(), row, task.OwnerID)
 
 		outcome, runErr := s.runChapter(ctx, bookID, bookTitle, chapter, connection, options)
 		if ctx.Err() != nil {
 			row.Status = ChapterPending
 			row.Error = ""
 			row.UpdatedAt = formatTime()
-			_ = s.repo.updateChapterAnalysis(context.Background(), row)
+			_ = s.repo.updateChapterAnalysis(context.Background(), row, task.OwnerID)
 			task.InputTokens += outcome.inputTokens
 			task.OutputTokens += outcome.outputTokens
 			task.Cost += (float64(outcome.inputTokens)*connection.InputPrice +
@@ -230,7 +230,7 @@ func (s *Service) runTask(ctx context.Context, taskID, bookID, bookTitle string,
 			row.OutputTokens += outcome.outputTokens
 			row.ElapsedMS = outcome.elapsed.Milliseconds()
 			row.UpdatedAt = formatTime()
-			_ = s.repo.updateChapterAnalysis(context.Background(), row)
+			_ = s.repo.updateChapterAnalysis(context.Background(), row, task.OwnerID)
 			task.FailedChapters++
 			task.InputTokens += outcome.inputTokens
 			task.OutputTokens += outcome.outputTokens
@@ -241,7 +241,7 @@ func (s *Service) runTask(ctx context.Context, taskID, bookID, bookTitle string,
 			continue
 		}
 		s.storeChapterOutcome(&task, &row, chapter, outcome)
-		if err := s.rebuildScenes(context.Background(), bookID); err != nil {
+		if err := s.rebuildScenes(context.Background(), task.OwnerID, bookID); err != nil {
 			task.Status = TaskFailed
 			task.Error = "场景重建失败：" + err.Error()
 			task.UpdatedAt = formatTime()
@@ -430,7 +430,7 @@ func (s *Service) storeChapterOutcome(task *taskRow, row *chapterAnalysisRow, ch
 	row.Attempts += outcome.attempts
 	row.Error = ""
 	row.UpdatedAt = formatTime()
-	_ = s.repo.updateChapterAnalysis(context.Background(), *row)
+	_ = s.repo.updateChapterAnalysis(context.Background(), *row, task.OwnerID)
 	task.DoneChapters++
 	task.InputTokens += outcome.inputTokens
 	task.OutputTokens += outcome.outputTokens
@@ -572,7 +572,7 @@ func (s *Service) Retry(ctx context.Context, ownerID, bookID, taskID string) (Ta
 			row.Status = ChapterPending
 			row.Error = ""
 			row.UpdatedAt = formatTime()
-			_ = s.repo.updateChapterAnalysis(ctx, row)
+			_ = s.repo.updateChapterAnalysis(ctx, row, ownerID)
 		}
 	}
 	if len(only) == 0 {
@@ -661,7 +661,7 @@ func (s *Service) RerunChapter(ctx context.Context, ownerID, bookID, chapterID, 
 	row.Attempts += outcome.attempts
 	row.Error = ""
 	row.UpdatedAt = formatTime()
-	if err := s.repo.updateChapterAnalysis(ctx, row); err != nil {
+	if err := s.repo.updateChapterAnalysis(ctx, row, ownerID); err != nil {
 		return TaskView{}, err
 	}
 	task.InputTokens += outcome.inputTokens
@@ -669,7 +669,7 @@ func (s *Service) RerunChapter(ctx context.Context, ownerID, bookID, chapterID, 
 	task.Cost += outcome.cost
 	task.UpdatedAt = formatTime()
 	_ = s.repo.updateTaskProgress(ctx, task)
-	if err := s.rebuildScenes(ctx, bookID); err != nil {
+	if err := s.rebuildScenes(ctx, ownerID, bookID); err != nil {
 		return TaskView{}, err
 	}
 	return toTaskView(task), nil
