@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import "lxgw-wenkai-screen-webfont/lxgwwenkaigbscreen.css";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { NButton, NInput, NModal } from "naive-ui";
+import { NButton, NDatePicker, NInput, NModal, NSelect } from "naive-ui";
 import { useRouter } from "vue-router";
 import { ApiError, errorMessage, type Inspiration } from "../../api";
 import AppFooter from "../../components/AppFooter.vue";
@@ -20,13 +21,35 @@ const MAX_CONTENT = 5000;
 const MAX_TAGS = 8;
 const MAX_TAG_LENGTH = 16;
 
+type TagMatchMode = "all" | "any";
+type DatePreset = "all" | "7d" | "30d" | "custom";
+type SortOption = "updated_desc" | "created_desc" | "created_asc";
+
+const datePresetOptions: { label: string; value: DatePreset }[] = [
+  { label: "全部时间", value: "all" },
+  { label: "近 7 天更新", value: "7d" },
+  { label: "近 30 天更新", value: "30d" },
+  { label: "自定义日期", value: "custom" },
+];
+
+const sortOptions: { label: string; value: SortOption }[] = [
+  { label: "最近更新", value: "updated_desc" },
+  { label: "最新创建", value: "created_desc" },
+  { label: "最早创建", value: "created_asc" },
+];
+
 const auth = useAuthStore();
 const router = useRouter();
 const items = ref<Inspiration[]>([]);
 const loading = ref(true);
 const error = ref("");
 const query = ref("");
-const selectedTag = ref<string | null>(null);
+const selectedTags = ref<string[]>([]);
+const tagMode = ref<TagMatchMode>("all");
+const untaggedOnly = ref(false);
+const datePreset = ref<DatePreset>("all");
+const dateRange = ref<[number, number] | null>(null);
+const sortBy = ref<SortOption>("updated_desc");
 
 const draft = ref("");
 const draftTags = ref("");
@@ -59,7 +82,8 @@ function excerptOf(item: Inspiration): string {
 }
 
 function cardLabel(item: Inspiration): string {
-  const text = Array.from(excerptOf(item)).slice(0, 24).join("");
+  const plain = excerptOf(item).replace(/\s+/g, " ").trim();
+  const text = Array.from(plain).slice(0, 24).join("");
   return `查看碎片：${text}`;
 }
 
@@ -103,24 +127,145 @@ const allTags = computed<{ name: string; count: number }[]>(() => {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "zh-CN"));
 });
 
+const untaggedCount = computed(
+  () => items.value.filter((item) => item.tags.length === 0).length,
+);
+
+const keywords = computed(() =>
+  query.value
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean),
+);
+
+function startOfLocalDay(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function endOfLocalDay(ms: number): number {
+  const d = new Date(ms);
+  return new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate(),
+    23,
+    59,
+    59,
+    999,
+  ).getTime();
+}
+
+function formatDay(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+const activeDateBounds = computed<{ start: number; end: number } | null>(() => {
+  if (datePreset.value === "all") return null;
+  const now = Date.now();
+  if (datePreset.value === "7d") {
+    return {
+      start: startOfLocalDay(now - 6 * 86_400_000),
+      end: endOfLocalDay(now),
+    };
+  }
+  if (datePreset.value === "30d") {
+    return {
+      start: startOfLocalDay(now - 29 * 86_400_000),
+      end: endOfLocalDay(now),
+    };
+  }
+  if (!dateRange.value) return null;
+  const [from, to] = dateRange.value;
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  return { start: startOfLocalDay(lo), end: endOfLocalDay(hi) };
+});
+
+const dateFilterLabel = computed(() => {
+  if (datePreset.value === "7d") return "近 7 天更新";
+  if (datePreset.value === "30d") return "近 30 天更新";
+  if (datePreset.value === "custom" && dateRange.value) {
+    const [from, to] = dateRange.value;
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
+    return `${formatDay(lo)} ~ ${formatDay(hi)}`;
+  }
+  return "";
+});
+
+const hasActiveFilters = computed(
+  () =>
+    keywords.value.length > 0 ||
+    selectedTags.value.length > 0 ||
+    untaggedOnly.value ||
+    activeDateBounds.value !== null,
+);
+
 const visibleItems = computed(() => {
-  const keyword = query.value.trim().toLowerCase();
-  return items.value.filter((item) => {
-    if (selectedTag.value && !item.tags.includes(selectedTag.value))
-      return false;
-    if (!keyword) return true;
-    return `${item.content} ${item.tags.join(" ")}`
-      .toLowerCase()
-      .includes(keyword);
+  const lowerKeywords = keywords.value.map((word) => word.toLowerCase());
+  const bounds = activeDateBounds.value;
+
+  const filtered = items.value.filter((item) => {
+    if (untaggedOnly.value) {
+      if (item.tags.length > 0) return false;
+    } else if (selectedTags.value.length > 0) {
+      if (tagMode.value === "all") {
+        if (!selectedTags.value.every((tag) => item.tags.includes(tag))) {
+          return false;
+        }
+      } else if (!selectedTags.value.some((tag) => item.tags.includes(tag))) {
+        return false;
+      }
+    }
+
+    if (bounds) {
+      const updatedMs = new Date(item.updatedAt).getTime();
+      if (
+        Number.isNaN(updatedMs) ||
+        updatedMs < bounds.start ||
+        updatedMs > bounds.end
+      ) {
+        return false;
+      }
+    }
+
+    if (lowerKeywords.length > 0) {
+      const haystack = `${item.content} ${item.tags.join(" ")}`.toLowerCase();
+      if (!lowerKeywords.every((word) => haystack.includes(word))) {
+        return false;
+      }
+    }
+
+    return true;
   });
+
+  if (sortBy.value === "updated_desc") {
+    return [...filtered].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  if (sortBy.value === "created_desc") {
+    return [...filtered].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  return [...filtered].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 });
 
 watch(allTags, (tags) => {
-  if (
-    selectedTag.value &&
-    !tags.some((tag) => tag.name === selectedTag.value)
-  )
-    selectedTag.value = null;
+  if (selectedTags.value.length === 0) return;
+  const available = new Set(tags.map((tag) => tag.name));
+  const next = selectedTags.value.filter((tag) => available.has(tag));
+  if (next.length !== selectedTags.value.length) {
+    selectedTags.value = next;
+  }
+});
+
+watch(datePreset, (preset) => {
+  if (preset !== "custom") {
+    dateRange.value = null;
+  }
 });
 
 function parseTags(value: string): string[] {
@@ -163,13 +308,58 @@ function date(value: string) {
   );
 }
 
+function cardTime(item: Inspiration): { datetime: string; text: string } {
+  if (sortBy.value === "created_desc" || sortBy.value === "created_asc") {
+    return { datetime: item.createdAt, text: `创建于 ${date(item.createdAt)}` };
+  }
+  return { datetime: item.updatedAt, text: date(item.updatedAt) };
+}
+
+function isTagSelected(name: string): boolean {
+  return selectedTags.value.includes(name);
+}
+
+function selectAllTags() {
+  selectedTags.value = [];
+  tagMode.value = "all";
+  untaggedOnly.value = false;
+}
+
+function toggleUntagged() {
+  if (untaggedOnly.value) {
+    untaggedOnly.value = false;
+    return;
+  }
+  selectedTags.value = [];
+  untaggedOnly.value = true;
+}
+
 function toggleTag(name: string) {
-  selectedTag.value = selectedTag.value === name ? null : name;
+  untaggedOnly.value = false;
+  if (selectedTags.value.includes(name)) {
+    selectedTags.value = selectedTags.value.filter((tag) => tag !== name);
+  } else {
+    selectedTags.value = [...selectedTags.value, name];
+  }
+}
+
+function removeKeyword(word: string) {
+  const next = keywords.value.filter((entry) => entry !== word);
+  query.value = next.join(" ");
+}
+
+function clearDateFilter() {
+  datePreset.value = "all";
+  dateRange.value = null;
 }
 
 function clearFilters() {
   query.value = "";
-  selectedTag.value = null;
+  selectedTags.value = [];
+  tagMode.value = "all";
+  untaggedOnly.value = false;
+  datePreset.value = "all";
+  dateRange.value = null;
 }
 
 async function load() {
@@ -203,8 +393,10 @@ async function capture() {
     items.value = [item, ...items.value];
     draft.value = "";
     draftTags.value = "";
-    query.value = "";
-    selectedTag.value = null;
+    clearFilters();
+    if (sortBy.value === "created_asc") {
+      sortBy.value = "updated_desc";
+    }
     captureEditor.value?.focusWrite();
     message.success("已收进堆肥堆");
   } catch (cause) {
@@ -247,9 +439,9 @@ async function saveEdit() {
   editSaving.value = true;
   try {
     const updated = await updateInspiration(target.id, content, tags);
-    items.value = items.value
-      .map((item) => (item.id === updated.id ? updated : item))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    items.value = items.value.map((item) =>
+      item.id === updated.id ? updated : item,
+    );
     editOpen.value = false;
     message.success("碎片已更新");
   } catch (cause) {
@@ -327,40 +519,161 @@ onMounted(load);
       </div>
     </form>
 
-    <div class="inspiration-toolbar">
-      <h2>
-        全部碎片 <span>{{ visibleItems.length }} / {{ items.length }}</span>
-      </h2>
-      <label class="search-box"
-        ><span class="sr-only">搜索正文或标签</span
-        ><NInput
-          v-model:value="query"
-          placeholder="搜索正文或标签"
-          aria-label="搜索正文或标签"
-          :input-props="{ type: 'search' }"
-      /></label>
-    </div>
+    <section class="inspiration-query-panel" aria-label="筛选与排序">
+      <div class="inspiration-toolbar">
+        <h2>
+          全部碎片 <span>{{ visibleItems.length }} / {{ items.length }}</span>
+        </h2>
+        <div class="inspiration-controls">
+          <label class="search-box inspiration-search">
+            <span class="sr-only">搜索正文或标签，空格分隔多个关键词</span>
+            <NInput
+              v-model:value="query"
+              clearable
+              placeholder="搜索正文或标签（空格分隔多词）"
+              aria-label="搜索正文或标签"
+              :input-props="{ type: 'search' }"
+            />
+          </label>
+          <div class="inspiration-select-group">
+            <NSelect
+              v-model:value="datePreset"
+              class="inspiration-filter-select"
+              :options="datePresetOptions"
+              aria-label="按时间范围筛选"
+            />
+            <NSelect
+              v-model:value="sortBy"
+              class="inspiration-filter-select"
+              :options="sortOptions"
+              aria-label="排序方式"
+            />
+          </div>
+        </div>
+      </div>
 
-    <div v-if="allTags.length" class="inspiration-filters">
-      <button
-        type="button"
-        class="tag-filter"
-        :class="{ active: !selectedTag }"
-        @click="selectedTag = null"
+      <div v-if="datePreset === 'custom'" class="inspiration-date-row">
+        <span class="filter-label">更新时间范围</span>
+        <NDatePicker
+          v-model:value="dateRange"
+          type="daterange"
+          clearable
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          class="inspiration-date-picker"
+        />
+      </div>
+
+      <div
+        v-if="allTags.length || untaggedCount > 0 || untaggedOnly"
+        class="inspiration-filters"
       >
-        全部<span>{{ items.length }}</span>
-      </button>
-      <button
-        v-for="tag in allTags"
-        :key="tag.name"
-        type="button"
-        class="tag-filter"
-        :class="{ active: selectedTag === tag.name }"
-        @click="toggleTag(tag.name)"
-      >
-        #{{ tag.name }}<span>{{ tag.count }}</span>
-      </button>
-    </div>
+        <button
+          type="button"
+          class="tag-filter"
+          :class="{ active: selectedTags.length === 0 && !untaggedOnly }"
+          @click="selectAllTags"
+        >
+          全部<span>{{ items.length }}</span>
+        </button>
+        <button
+          v-if="untaggedCount > 0 || untaggedOnly"
+          type="button"
+          class="tag-filter"
+          :class="{ active: untaggedOnly }"
+          @click="toggleUntagged"
+        >
+          无标签<span>{{ untaggedCount }}</span>
+        </button>
+        <button
+          v-for="tag in allTags"
+          :key="tag.name"
+          type="button"
+          class="tag-filter"
+          :class="{ active: isTagSelected(tag.name) }"
+          :aria-pressed="isTagSelected(tag.name)"
+          @click="toggleTag(tag.name)"
+        >
+          #{{ tag.name }}<span>{{ tag.count }}</span>
+        </button>
+
+        <div
+          v-if="selectedTags.length >= 2"
+          class="tag-mode-switch"
+          role="group"
+          aria-label="多标签匹配方式"
+        >
+          <button
+            type="button"
+            class="tag-mode-button"
+            :class="{ active: tagMode === 'all' }"
+            :aria-pressed="tagMode === 'all'"
+            @click="tagMode = 'all'"
+          >
+            同时包含
+          </button>
+          <button
+            type="button"
+            class="tag-mode-button"
+            :class="{ active: tagMode === 'any' }"
+            :aria-pressed="tagMode === 'any'"
+            @click="tagMode = 'any'"
+          >
+            满足任一
+          </button>
+        </div>
+      </div>
+
+      <div v-if="hasActiveFilters" class="inspiration-active-filters">
+        <span class="filter-label">已选条件</span>
+        <div class="active-filter-chips">
+          <button
+            v-for="word in keywords"
+            :key="`kw-${word}`"
+            type="button"
+            class="active-filter-chip"
+            @click="removeKeyword(word)"
+          >
+            词：{{ word }} <span aria-hidden="true">×</span>
+          </button>
+          <button
+            v-if="untaggedOnly"
+            type="button"
+            class="active-filter-chip"
+            @click="untaggedOnly = false"
+          >
+            无标签 <span aria-hidden="true">×</span>
+          </button>
+          <button
+            v-for="tag in selectedTags"
+            :key="`tag-${tag}`"
+            type="button"
+            class="active-filter-chip"
+            @click="toggleTag(tag)"
+          >
+            #{{ tag }} <span aria-hidden="true">×</span>
+          </button>
+          <span v-if="selectedTags.length >= 2" class="active-filter-mode">
+            {{ tagMode === "all" ? "同时包含" : "满足任一" }}
+          </span>
+          <button
+            v-if="dateFilterLabel"
+            type="button"
+            class="active-filter-chip"
+            @click="clearDateFilter"
+          >
+            {{ dateFilterLabel }} <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        <button
+          type="button"
+          class="text-button active-filter-clear"
+          @click="clearFilters"
+        >
+          清除全部
+        </button>
+      </div>
+    </section>
 
     <p v-if="error" class="error-message" role="alert">{{ error }}</p>
 
@@ -378,8 +691,10 @@ onMounted(load);
     </section>
     <section v-else-if="visibleItems.length === 0" class="empty-search">
       <h2>没有找到匹配的碎片</h2>
-      <p class="muted">试试其他关键词或标签。</p>
-      <button class="text-button" @click="clearFilters">清除筛选</button>
+      <p class="muted">试试调整关键词、标签或时间范围。</p>
+      <button type="button" class="text-button" @click="clearFilters">
+        清除全部筛选
+      </button>
     </section>
     <section v-else class="inspiration-grid" aria-label="灵感碎片列表">
       <article
@@ -405,14 +720,15 @@ onMounted(load);
             :key="tag"
             type="button"
             class="inspiration-tag"
+            :class="{ active: isTagSelected(tag) }"
             @click.stop="toggleTag(tag)"
           >
             #{{ tag }}
           </button>
         </div>
         <footer class="inspiration-card-footer">
-          <time class="inspiration-time" :datetime="item.updatedAt">{{
-            date(item.updatedAt)
+          <time class="inspiration-time" :datetime="cardTime(item).datetime">{{
+            cardTime(item).text
           }}</time>
           <div class="inspiration-actions">
             <button

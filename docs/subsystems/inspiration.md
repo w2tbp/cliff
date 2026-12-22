@@ -21,14 +21,15 @@
 - `content` 存 Markdown 源文本（GFM，`breaks: true` 保留换行）；服务端只校验长度与空白，不解析、不渲染 Markdown。
 - 前端渲染统一走 `web/src/modules/inspiration/markdown.ts`：`marked` 解析 + `DOMPurify` 消毒后 `v-html`；链接强制 `target="_blank" rel="noopener noreferrer"`，裸 URL 由 GFM autolink 自动转链接。
 - 消毒白名单外禁止 `img/picture/video/audio/iframe` 与表单控件，禁用 `style/class/id` 属性；本期不支持图片（CSP `img-src` 亦禁止外链图片）。
-- 渲染位置：详情弹窗、编辑预览、录入区预览（共享 `.inspiration-md` 排版）；卡片列表用去语法纯文本摘录（`markdownExcerpt`）。
-- 新增前端依赖（已确认）：`marked`、`dompurify`，仅前端打包，不影响后端与服务端依赖。
+- 渲染位置：详情弹窗、编辑预览、录入区预览（共享 `.inspiration-md` 排版）；卡片列表用去语法纯文本摘录（`markdownExcerpt`），保留原文单换行、分段空行与列表分行结构（最多 8 行截断），避免多行内容压缩成单行。
+- 字体：灵感碎片页面、编辑器与预览、详情/编辑弹窗统一使用霞鹜文楷（`lxgw-wenkai-screen-webfont/lxgwwenkaigbscreen.css`），按 `unicode-range` 切分 `.woff2` 打包进前端静态资源随二进制内嵌，内网/离线可用，不放宽 CSP。
+- 新增前端依赖（已确认）：`marked`、`dompurify`、`lxgw-wenkai-screen-webfont`，仅前端打包，不影响后端与服务端依赖。
 
 ## 状态与存储
 
 - 表 `inspirations`（迁移 0008）：`id`、`owner_id`→accounts 级联、`content`（Markdown 源文本）、`tags_json`（字符串数组 JSON）、`created_at`、`updated_at`，内部 `row_seq` 做稳定排序；索引 `(owner_id, updated_at)`。
 - 仅 PostgreSQL，无文件存储；账号删除时随外键级联删除。
-- 列表全量返回，不分页；标签筛选与关键词搜索在前端完成（单用户规模）。
+- 列表全量返回，不分页；多条件筛选与排序在前端完成（单用户规模）：空格分隔多关键词同时匹配、多标签筛选（支持同时包含 AND / 满足任一 OR 切换）与无标签筛选、更新时间范围（全部 / 近 7 天 / 近 30 天 / 自定义起止日期）、排序（最近更新 / 最新创建 / 最早创建）及已选条件汇总一键清除。
 
 ## 约束与失败行为
 
@@ -42,4 +43,4 @@
 
 - [internal/inspiration/inspiration_test.go](../../internal/inspiration/inspiration_test.go)：CRUD、归属、校验边界、排序、损坏 JSON。
 - [internal/server/inspiration_http_test.go](../../internal/server/inspiration_http_test.go)：401、CSRF 403、400、越权 403、404、201/200/204。
-- 手工：登录 → 左侧导航「灵感碎片」→ 记录（Markdown 加粗/列表/引用/裸 URL）→ 预览 → 点击卡片弹窗查看渲染与链接跳转（Esc/遮罩关闭，弹窗内「去编辑」直接进入编辑态）→ 编辑 → 标签筛选 → 删除；手机宽度下验证编辑弹窗占满可视区、键盘弹出时随 `visualViewport` 收缩不遮挡输入框。
+- 手工：登录 → 左侧导航「灵感碎片」→ 确认霞鹜文楷字体生效 → 记录带多行/分段/列表/加粗/裸 URL 的碎片 → 预览 → 卡片列表确认换行清晰不堆叠 → 点击卡片弹窗查看渲染与链接跳转（Esc/遮罩关闭，弹窗内「去编辑」直接进入编辑态）→ 编辑 → 多条件筛选（多关键词 + 多标签 AND/OR + 无标签 + 时间范围 + 排序 + 清除条件）→ 删除；手机宽度下验证筛选区无横向溢出、编辑弹窗占满可视区、键盘弹出时随 `visualViewport` 收缩不遮挡输入框。

@@ -230,13 +230,50 @@
   }
   .inspiration-toolbar {
     flex-wrap: wrap;
+    align-items: stretch;
   }
-  .inspiration-toolbar .search-box {
-    flex: 1 1 100%;
+  .inspiration-controls {
+    width: 100%;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .inspiration-toolbar .search-box,
+  .inspiration-search {
+    flex: 0 0 auto;
     max-width: none;
+    width: 100%;
+  }
+  .inspiration-select-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .inspiration-filter-select {
+    width: 100%;
+  }
+  .inspiration-date-row {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px 12px;
+  }
+  .inspiration-date-picker {
+    width: 100%;
+  }
+  .inspiration-active-filters {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .active-filter-clear {
+    margin-left: 0;
   }
   .inspiration-grid {
     grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .inspiration-card {
+    padding: 18px 18px 14px;
   }
   .inspiration-view-dialog {
     width: calc(100vw - 16px);

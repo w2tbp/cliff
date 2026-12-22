@@ -6,6 +6,7 @@ export default defineConfig({
   build: {
     outDir: "../internal/webui/dist",
     emptyOutDir: true,
+    assetsInlineLimit: 0,
   },
   server: {
     host: "127.0.0.1",
